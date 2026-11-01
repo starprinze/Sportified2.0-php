@@ -28,3 +28,10 @@ export async function countEventTeams(eventId: string): Promise<number> {
   if (error) throw toApiError(error);
   return count ?? 0;
 }
+
+/** Id and name of every event the caller can see, newest first (pickers and filters). */
+export async function listEventOptions<T = { id: string; name: string }>(): Promise<T[]> {
+  const { data, error } = await supabase.from("events").select("id,name").order("created_at", { ascending: false });
+  if (error) throw toApiError(error);
+  return rows<T>(data);
+}

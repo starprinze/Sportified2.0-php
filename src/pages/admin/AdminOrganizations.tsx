@@ -1,150 +1,124 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { Card } from "@/components/ui/card";
+import { useCallback, useEffect, useState } from "react";
+import { Building2, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  createOrganization, deleteOrganization, listOrganizationsWithEventCounts, updateOrganization, type OrganizationRecord,
+} from "@/api/organizations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
-} from "@/components/ui/dialog";
-import { Building2, Plus, Pencil, Trash2 } from "lucide-react";
-
-interface Org {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  created_at: string;
-  eventCount?: number;
-}
-
-const slugify = (s: string) =>
-  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { EmptyState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 
 export default function AdminOrganizations() {
-  const [orgs, setOrgs] = useState<Org[]>([]);
+  const [orgs, setOrgs] = useState<OrganizationRecord[]>([]);
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Org | null>(null);
+  const [editing, setEditing] = useState<OrganizationRecord | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
-      .from("organizations")
-      .select("id,name,slug,description,created_at")
-      .order("created_at", { ascending: false });
-    const list = (data as Org[]) ?? [];
-
-    const { data: events } = await supabase.from("events").select("organization_id");
-    const tally: Record<string, number> = {};
-    (events ?? []).forEach((e: any) => {
-      if (e.organization_id) tally[e.organization_id] = (tally[e.organization_id] ?? 0) + 1;
-    });
-    setOrgs(list.map((o) => ({ ...o, eventCount: tally[o.id] ?? 0 })));
+    setOrgs(await listOrganizationsWithEventCounts());
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [load]);
 
   const openCreate = () => { setEditing(null); setName(""); setDescription(""); setOpen(true); };
-  const openEdit = (o: Org) => { setEditing(o); setName(o.name); setDescription(o.description ?? ""); setOpen(true); };
+  const openEdit = (o: OrganizationRecord) => { setEditing(o); setName(o.name); setDescription(o.description ?? ""); setOpen(true); };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return toast.error("Enter a name");
     try {
       if (editing) {
-        const { error } = await supabase
-          .from("organizations")
-          .update({ name: name.trim(), description: description.trim() || null })
-          .eq("id", editing.id);
-        if (error) throw error;
+        await updateOrganization(editing.id, { name, description });
         toast.success("Organization updated");
       } else {
-        const { data: { user } } = await supabase.auth.getUser();
-        const slug = `${slugify(name) || "org"}-${Math.random().toString(36).slice(2, 6)}`;
-        const { error } = await supabase
-          .from("organizations")
-          .insert({ name: name.trim(), description: description.trim() || null, slug, owner_id: user?.id });
-        if (error) throw error;
+        await createOrganization({ name, description });
         toast.success("Organization created");
       }
       setOpen(false);
-      load();
-    } catch (err: any) {
-      toast.error(err.message);
+      void load();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   };
 
-  const remove = async (o: Org) => {
+  const remove = async (o: OrganizationRecord) => {
     if (!confirm(`Delete "${o.name}"? Its events will be detached.`)) return;
-    const { error } = await supabase.from("organizations").delete().eq("id", o.id);
-    if (error) toast.error(error.message);
-    else { toast.success("Deleted"); load(); }
+    try {
+      await deleteOrganization(o.id);
+      toast.success("Deleted");
+      void load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-display font-bold">Organizations</h1>
-          <p className="text-sm text-muted-foreground">Govern every organization on the platform.</p>
-        </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={openCreate} className="shadow-court"><Plus className="h-4 w-4 mr-1" /> New organization</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{editing ? "Edit organization" : "Create organization"}</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={save} className="space-y-4">
-              <div>
-                <Label>Name</Label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} required />
-              </div>
-              <div>
-                <Label>Description</Label>
-                <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
-              </div>
-              <DialogFooter>
-                <Button type="submit" className="shadow-court">{editing ? "Save changes" : "Create"}</Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+    <div className="max-w-5xl">
+      <PageHeader
+        kicker="Super Admin"
+        title="Organizations"
+        description="Every organization on the platform."
+        actions={
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={openCreate} className="gap-1.5"><Plus className="h-4 w-4" aria-hidden /> New organization</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{editing ? "Edit organization" : "Create organization"}</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={save} className="space-y-4">
+                <div>
+                  <Label htmlFor="org-name">Name</Label>
+                  <Input id="org-name" value={name} onChange={(e) => setName(e.target.value)} required />
+                </div>
+                <div>
+                  <Label htmlFor="org-desc">Description</Label>
+                  <Textarea id="org-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+                </div>
+                <DialogFooter>
+                  <Button type="submit">{editing ? "Save changes" : "Create organization"}</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        }
+      />
 
       {loading ? (
-        <Card className="p-12 text-center text-muted-foreground">Loading…</Card>
+        <LoadingState rows={3} label="Loading organizations" />
       ) : orgs.length === 0 ? (
-        <Card className="p-12 text-center">
-          <Building2 className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-          <p className="text-muted-foreground">No organizations yet.</p>
-        </Card>
+        <EmptyState
+          icon={<Building2 className="h-8 w-8" aria-hidden />}
+          title="No organizations yet"
+          description="Create the first organization to start hosting tournaments."
+          action={{ label: "New organization", onClick: openCreate }}
+        />
       ) : (
-        <div className="grid gap-3">
+        <ul className="divide-y divide-border border border-border bg-card">
           {orgs.map((o) => (
-            <Card key={o.id} className="p-4 flex items-center justify-between gap-4 shadow-card">
+            <li key={o.id} className="flex items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                  <h3 className="font-display font-semibold truncate">{o.name}</h3>
-                  <Badge variant="outline" className="text-xs">{o.eventCount} events</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-base font-bold">{o.name}</h2>
+                  <StatusChip>{o.eventCount} {o.eventCount === 1 ? "event" : "events"}</StatusChip>
                 </div>
-                <p className="text-sm text-muted-foreground truncate">{o.description ?? o.slug}</p>
+                <p className="truncate text-sm text-muted-foreground">{o.description ?? o.slug}</p>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <Button variant="ghost" size="icon" onClick={() => openEdit(o)}><Pencil className="h-4 w-4" /></Button>
-                <Button variant="ghost" size="icon" onClick={() => remove(o)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button variant="ghost" size="icon" onClick={() => openEdit(o)} aria-label={`Edit ${o.name}`}><Pencil className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" onClick={() => remove(o)} aria-label={`Delete ${o.name}`}><Trash2 className="h-4 w-4 text-destructive" /></Button>
               </div>
-            </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

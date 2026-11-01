@@ -1,7 +1,7 @@
 // Cloudinary config is loaded from the public app_config table at runtime.
 // Cloud name + unsigned upload preset are public values, safe to expose.
 
-import { supabase } from "@/integrations/supabase/client";
+import { getPublicSettings } from "@/api/settings";
 
 export interface CloudinaryConfig {
   cloudName: string | null;
@@ -17,11 +17,7 @@ export function clearCloudinaryConfigCache() {
 export function getCloudinaryConfig(): Promise<CloudinaryConfig> {
   if (!cached) {
     cached = (async () => {
-      const { data } = await supabase
-        .from("app_config")
-        .select("key,value")
-        .in("key", ["cloudinary_cloud_name", "cloudinary_upload_preset"]);
-      const map = Object.fromEntries((data ?? []).map((r: any) => [r.key, r.value]));
+      const map = await getPublicSettings(["cloudinary_cloud_name", "cloudinary_upload_preset"]);
       return {
         cloudName: map["cloudinary_cloud_name"] ?? null,
         uploadPreset: map["cloudinary_upload_preset"] ?? null,

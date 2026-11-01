@@ -18,3 +18,24 @@ export async function markNotificationsRead(ids: string[]): Promise<void> {
   const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).in("id", ids);
   if (error) throw toApiError(error);
 }
+
+export interface PublishNotificationInput {
+  type: string;
+  title: string;
+  body: string | null;
+  eventId: string | null;
+}
+
+/** Announcements and reminders. The server checks the caller manages the linked event. */
+export async function publishNotification(input: PublishNotificationInput): Promise<void> {
+  const { error } = await supabase
+    .from("notifications")
+    .insert({ type: input.type, title: input.title, body: input.body, event_id: input.eventId });
+  if (error) throw toApiError(error);
+}
+
+/** Deletes every notification the caller is allowed to delete. */
+export async function deleteAllNotifications(): Promise<void> {
+  const { error } = await supabase.from("notifications").delete().not("id", "is", null);
+  if (error) throw toApiError(error);
+}

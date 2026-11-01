@@ -1,5 +1,3 @@
-import { supabase } from "@/integrations/supabase/client";
-
 // ============================================================================
 // Phase 4 — Match lifecycle
 // Central, sport-agnostic definition of match states and safe transitions.
@@ -63,19 +61,4 @@ export const LIVE_PHASES: MatchStatus[] = [
 /** Administrative outcomes that end a match without a normal finish. */
 export const ADMIN_OUTCOMES: MatchStatus[] = ["walkover", "postponed", "abandoned"];
 
-/** Set an arbitrary lifecycle status (no score/winner change). */
-export async function setMatchStatus(matchId: string, status: MatchStatus) {
-  const { error } = await supabase.from("matches").update({ status }).eq("id", matchId);
-  if (error) throw error;
-}
-
-/**
- * Record a walkover: the given team wins, scores are cleared, match completed.
- */
-export async function recordWalkover(matchId: string, winnerId: string) {
-  const { error } = await supabase
-    .from("matches")
-    .update({ status: "walkover", winner_id: winnerId })
-    .eq("id", matchId);
-  if (error) throw error;
-}
+export { setMatchStatus, recordWalkover } from "@/api/matchActions";

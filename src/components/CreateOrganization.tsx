@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { createOrganization } from "@/api/organizations";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,14 +8,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Building2, Sparkles } from "lucide-react";
-
-const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
 
 export default function CreateOrganization({ onCreated }: { onCreated?: () => void }) {
   const { user, refreshRole } = useAuth();
@@ -32,15 +24,7 @@ export default function CreateOrganization({ onCreated }: { onCreated?: () => vo
     }
     setSaving(true);
     try {
-      const baseSlug = slugify(name) || "org";
-      const slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
-      const { error } = await supabase.from("organizations").insert({
-        name: name.trim(),
-        slug,
-        description: description.trim() || null,
-        owner_id: user.id,
-      });
-      if (error) throw error;
+      await createOrganization({ name, description, ownerId: user.id });
       toast.success("Organization created");
       await refreshRole();
       onCreated?.();

@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { Card } from "@/components/ui/card";
+import { Bell, Check, Megaphone, Send, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { listEventOptions } from "@/api/events";
+import {
+  deleteAllNotifications, listRecentNotifications, markNotificationsRead, publishNotification,
+} from "@/api/notifications";
+import { subscribeToChanges } from "@/api/realtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import { Bell, Check, Trash2, Megaphone, Send } from "lucide-react";
-import { toast } from "sonner";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { EmptyState, PageHeader, SegmentedControl, StatusChip } from "@/components/system";
 
 interface Notification {
   id: string;
@@ -36,21 +37,24 @@ function Composer({ onSent }: { onSent: () => void }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    supabase.from("events").select("id,name").order("created_at", { ascending: false })
-      .then(({ data }) => setEvents((data as EventOpt[]) ?? []));
+    listEventOptions<EventOpt>().then(setEvents).catch(() => setEvents([]));
   }, []);
 
   const send = async () => {
     if (!title.trim()) return toast.error("Add a title");
     setBusy(true);
-    const { error } = await supabase.from("notifications").insert({
-      type,
-      title: title.trim(),
-      body: body.trim() || null,
-      event_id: eventId === "none" ? null : eventId,
-    });
+    try {
+      await publishNotification({
+        type,
+        title: title.trim(),
+        body: body.trim() || null,
+        eventId: eventId === "none" ? null : eventId,
+      });
+    } catch (err) {
+      setBusy(false);
+      return toast.error((err as Error).message);
+    }
     setBusy(false);
-    if (error) return toast.error(error.message);
     toast.success(type === "reminder" ? "Reminder sent" : "Announcement published");
     setTitle("");
     setBody("");
@@ -58,10 +62,10 @@ function Composer({ onSent }: { onSent: () => void }) {
   };
 
   return (
-    <Card className="p-5 space-y-3">
+    <section aria-labelledby="compose" className="mb-8 space-y-3 border border-border bg-card p-5">
       <div className="flex items-center gap-2">
-        <Megaphone className="h-4 w-4 text-primary" />
-        <h2 className="font-display font-semibold">Publish announcement or reminder</h2>
+        <Megaphone className="h-5 w-5 text-muted-foreground" aria-hidden />
+        <h2 id="compose" className="font-headline text-2xl">Publish an announcement</h2>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
@@ -69,8 +73,8 @@ function Composer({ onSent }: { onSent: () => void }) {
           <Select value={type} onValueChange={setType}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="announcement">📢 Announcement</SelectItem>
-              <SelectItem value="reminder">⏰ Reminder</SelectItem>
+              <SelectItem value="announcement">Announcement</SelectItem>
+              <SelectItem value="reminder">Reminder</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -79,24 +83,24 @@ function Composer({ onSent }: { onSent: () => void }) {
           <Select value={eventId} onValueChange={setEventId}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">— None —</SelectItem>
+              <SelectItem value="none">No event</SelectItem>
               {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
       </div>
       <div>
-        <Label>Title</Label>
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Finals kick off Saturday 3pm" />
+        <Label htmlFor="n-title">Title</Label>
+        <Input id="n-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Finals kick off Saturday 3pm" />
       </div>
       <div>
-        <Label>Message</Label>
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Details…" />
+        <Label htmlFor="n-body">Message</Label>
+        <Textarea id="n-body" value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Details" />
       </div>
-      <Button onClick={send} disabled={busy} className="shadow-court">
-        <Send className="h-4 w-4 mr-2" /> {busy ? "Sending…" : "Publish"}
+      <Button onClick={send} disabled={busy} className="gap-2">
+        <Send className="h-4 w-4" aria-hidden /> {busy ? "Publishing…" : "Publish"}
       </Button>
-    </Card>
+    </section>
   );
 }
 
@@ -104,112 +108,83 @@ export default function AdminNotifications() {
   const [items, setItems] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
-
-  const load = async () => {
-    const { data } = await supabase
-      .from("notifications")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200);
-    setItems((data as Notification[]) ?? []);
-  };
+  const load = useCallback(async () => {
+    setItems(await listRecentNotifications<Notification>(200).catch(() => []));
+  }, []);
 
   useEffect(() => {
-    load();
-    const channel = supabase
-      .channel("admin-notifications")
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, load)
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+    void load();
+    return subscribeToChanges({ channel: "admin-notifications", table: "notifications" }, () => void load());
+  }, [load]);
 
   const visible = filter === "unread" ? items.filter((n) => !n.read_at) : items;
 
   const markAllRead = async () => {
     const unread = items.filter((n) => !n.read_at);
     if (!unread.length) return;
-    await supabase
-      .from("notifications")
-      .update({ read_at: new Date().toISOString() })
-      .in("id", unread.map((n) => n.id));
+    await markNotificationsRead(unread.map((n) => n.id)).catch(() => undefined);
     toast.success("Marked all as read");
   };
 
   const removeAll = async () => {
     if (!confirm("Delete all notifications?")) return;
-    const { error } = await supabase.from("notifications").delete().not("id", "is", null);
-    if (error) toast.error(error.message);
-    else toast.success("Cleared");
+    try {
+      await deleteAllNotifications();
+      toast.success("Cleared");
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
   };
 
   return (
-    <div>
+    <div className="max-w-4xl">
+      <PageHeader title="Notifications" description="Results, new teams and the announcements you publish." />
       <Composer onSent={load} />
-      <div className="flex items-center justify-between mb-6 mt-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-display font-bold flex items-center gap-2">
-          <Bell className="h-6 w-6" /> Notifications
-        </h1>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl<"all" | "unread">
+          label="Filter notifications"
+          value={filter}
+          onChange={setFilter}
+          dense
+          className="w-48"
+          options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }]}
+        />
         <div className="flex items-center gap-2">
-          <div className="rounded-md border border-border p-0.5 flex">
-            <button
-              onClick={() => setFilter("all")}
-              className={`px-3 py-1 text-xs rounded ${
-                filter === "all" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-              }`}
-            >
-              All
-            </button>
-            <button
-              onClick={() => setFilter("unread")}
-              className={`px-3 py-1 text-xs rounded ${
-                filter === "unread" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-              }`}
-            >
-              Unread
-            </button>
-          </div>
-          <Button size="sm" variant="outline" onClick={markAllRead}>
-            <Check className="h-4 w-4 mr-1" /> Mark all read
+          <Button size="sm" variant="outline" onClick={markAllRead} className="gap-1">
+            <Check className="h-4 w-4" aria-hidden /> Mark all read
           </Button>
-          <Button size="sm" variant="ghost" onClick={removeAll}>
-            <Trash2 className="h-4 w-4 mr-1 text-destructive" /> Clear
+          <Button size="sm" variant="ghost" onClick={removeAll} className="gap-1">
+            <Trash2 className="h-4 w-4 text-destructive" aria-hidden /> Clear all
           </Button>
         </div>
       </div>
 
       {visible.length === 0 ? (
-        <Card className="p-12 text-center">
-          <Bell className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-          <p className="text-muted-foreground">Nothing here yet.</p>
-        </Card>
+        <EmptyState icon={<Bell className="h-8 w-8" aria-hidden />} title="Nothing here yet" description="New results and announcements appear here as they happen." />
       ) : (
-        <div className="grid gap-2">
+        <ul className="divide-y divide-border border border-border bg-card">
           {visible.map((n) => (
-            <Card
-              key={n.id}
-              className={`p-4 flex items-start gap-3 shadow-card ${n.read_at ? "" : "border-primary/40"}`}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                  <h3 className="font-display font-semibold text-sm">{n.title}</h3>
-                  <Badge variant="outline" className="text-[10px]">{n.type.replace(/_/g, " ")}</Badge>
-                  {!n.read_at && <Badge className="text-[10px]">New</Badge>}
+            <li key={n.id} className={`flex items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-accent/40"}`}>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold">{n.title}</h2>
+                  <StatusChip>{n.type.replace(/_/g, " ")}</StatusChip>
+                  {!n.read_at && <StatusChip tone="primary">New</StatusChip>}
                 </div>
-                {n.body && <p className="text-sm text-muted-foreground">{n.body}</p>}
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">
+                {n.body && <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>}
+                <time dateTime={n.created_at} className="mt-1 block text-xs text-muted-foreground">
                   {new Date(n.created_at).toLocaleString()}
-                </div>
+                </time>
               </div>
               {n.event_id && (
                 <Button asChild variant="ghost" size="sm">
-                  <Link to={`/events/${n.event_id}`}>Open</Link>
+                  <Link to={`/events/${n.event_id}`}>Open event</Link>
                 </Button>
               )}
-            </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
