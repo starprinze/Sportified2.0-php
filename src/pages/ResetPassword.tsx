@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { getSession, onAuthChange, updatePassword } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,18 +18,16 @@ export default function ResetPassword() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
+    const unsubscribe = onAuthChange((event, session) => {
       if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
         setReady(true);
       }
     });
     // If a session already exists (link handled before listener attached)
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
+    getSession().then((session) => {
+      if (session) setReady(true);
     });
-    return () => subscription.unsubscribe();
+    return unsubscribe;
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -40,8 +38,7 @@ export default function ResetPassword() {
     }
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
+      await updatePassword(password);
       setDone(true);
       toast.success("Password updated");
       setTimeout(() => navigate("/login", { replace: true }), 1800);

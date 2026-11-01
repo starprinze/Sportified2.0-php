@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchProfileOverview, saveUsername } from "@/api/profile";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,22 +38,11 @@ export default function Profile() {
     if (!user) return;
     let cancelled = false;
     (async () => {
-      const [{ data: prof }, { data: pts }, { data: preds }] = await Promise.all([
-        supabase.from("profiles").select("username").eq("user_id", user.id).maybeSingle(),
-        supabase.from("points").select("points").eq("user_id", user.id),
-        supabase
-          .from("predictions")
-          .select(
-            "id, prediction, created_at, match:match_id(id,event_id,result,status,score_a,score_b,team_a:team_a_id(name),team_b:team_b_id(name))",
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(50),
-      ]);
+      const overview = await fetchProfileOverview(user.id);
       if (cancelled) return;
-      setUsername(prof?.username ?? "");
-      setPoints((pts ?? []).reduce((s: number, p: any) => s + (p.points ?? 0), 0));
-      setHistory((preds as any) ?? []);
+      setUsername(overview.username);
+      setPoints(overview.points);
+      setHistory(overview.history as unknown as PredictionRow[]);
       setLoading(false);
     })();
     return () => {
@@ -67,13 +56,14 @@ export default function Profile() {
   const saveName = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingName(true);
-    const trimmed = username.trim();
-    const { error } = await supabase
-      .from("profiles")
-      .upsert({ user_id: user.id, username: trimmed || null }, { onConflict: "user_id" });
-    setSavingName(false);
-    if (error) toast.error(error.message);
-    else toast.success("Profile saved");
+    try {
+      await saveUsername(user.id, username);
+      toast.success("Profile saved");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSavingName(false);
+    }
   };
 
   return (

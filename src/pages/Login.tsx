@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  adminExists as checkAdminExists, claimFirstAdmin as claimFirstAdminRole, getCurrentUser, signInWithPassword, signUp,
+} from "@/api/auth";
+import { fetchHomeKind, hasSuperAdminRole } from "@/api/access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,18 +31,11 @@ export default function Login() {
   // Sends the user to the dashboard that matches their role after sign-in.
   const resolvePostLoginDestination = async (): Promise<string> => {
     if (explicitRedirect) return explicitRedirect;
-    const { data: { user: u } } = await supabase.auth.getUser();
+    const u = await getCurrentUser();
     if (!u) return "/";
-    const { data: adminRow } = await supabase
-      .from("user_roles").select("role").eq("user_id", u.id).eq("role", "admin").maybeSingle();
-    if (adminRow) return "/super-admin";
-    const { data: owned } = await supabase
-      .from("organizations").select("id").eq("owner_id", u.id).limit(1).maybeSingle();
-    if (owned) return "/organizer";
-    const { data: membership } = await supabase
-      .from("organization_members").select("organization_id").eq("user_id", u.id)
-      .in("role", ["organizer", "staff"]).limit(1).maybeSingle();
-    if (membership) return "/organizer";
+    const kind = await fetchHomeKind(u.id);
+    if (kind === "super_admin") return "/super-admin";
+    if (kind === "organizer") return "/organizer";
     return "/";
   };
 
@@ -48,8 +44,8 @@ export default function Login() {
   }, [searchParams]);
 
   const refreshAdminExists = async () => {
-    const { data, error } = await supabase.rpc("admin_exists");
-    if (!error) setAdminExists(!!data);
+    const exists = await checkAdminExists();
+    if (exists !== null) setAdminExists(exists);
   };
 
   useEffect(() => {
@@ -61,31 +57,18 @@ export default function Login() {
     setLoading(true);
     try {
       if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        await signInWithPassword(email, password);
         toast.success("Signed in");
         if (adminMode) {
-          const {
-            data: { user: signedInUser },
-          } = await supabase.auth.getUser();
+          const signedInUser = await getCurrentUser();
 
-          if (signedInUser) {
-            const { data: role } = await supabase
-              .from("user_roles")
-              .select("role")
-              .eq("user_id", signedInUser.id)
-              .eq("role", "admin")
-              .maybeSingle();
-
-            if (role) {
-              await refreshRole();
-              navigate("/super-admin", { replace: true });
-              return;
-            }
+          if (signedInUser && (await hasSuperAdminRole(signedInUser.id))) {
+            await refreshRole();
+            navigate("/super-admin", { replace: true });
+            return;
           }
 
-          const { data } = await supabase.rpc("admin_exists");
-          if (!data) {
+          if (!(await checkAdminExists())) {
             setAdminExists(false);
             return;
           }
@@ -98,12 +81,7 @@ export default function Login() {
         const dest = await resolvePostLoginDestination();
         navigate(dest, { replace: true });
       } else {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
-        if (error) throw error;
+        await signUp(email, password, window.location.origin);
         toast.success("Account created. You can sign in now.");
         setMode("signin");
       }
@@ -117,9 +95,8 @@ export default function Login() {
   const claimFirstAdmin = async () => {
     setClaiming(true);
     try {
-      const { data, error } = await supabase.rpc("claim_first_admin");
-      if (error) throw error;
-      if (data === true) {
+      const claimed = await claimFirstAdminRole();
+      if (claimed) {
         await refreshRole();
         toast.success("You are now the first admin");
         navigate("/super-admin");

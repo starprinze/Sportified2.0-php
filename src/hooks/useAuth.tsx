@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
-import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import * as authApi from "@/api/auth";
+import type { Session, User } from "@/api/auth";
+import { fetchAccess, type OrgRole } from "@/api/access";
 
 interface AuthCtx {
   user: User | null;
@@ -12,7 +13,7 @@ interface AuthCtx {
   /** The organization this user can manage (owned, or organizer/staff member). */
   managedOrgId: string | null;
   /** The user's role within their managed organization, if a member. */
-  orgRole: "owner" | "organizer" | "staff" | "viewer" | null;
+  orgRole: OrgRole | null;
   /** True if the user can reach the control center (super admin or org manager). */
   canManage: boolean;
   loading: boolean;
@@ -38,58 +39,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [managedOrgId, setManagedOrgId] = useState<string | null>(null);
-  const [orgRole, setOrgRole] = useState<AuthCtx["orgRole"]>(null);
+  const [orgRole, setOrgRole] = useState<OrgRole | null>(null);
   const [loading, setLoading] = useState(true);
   const userIdRef = useRef<string | null>(null);
 
   const fetchRole = useCallback(async (uid: string | null) => {
-    if (!uid) {
-      setIsAdmin(false);
-      setManagedOrgId(null);
-      setOrgRole(null);
-      return;
-    }
-
-    // Super-admin role
-    const { data: roleRow } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", uid)
-      .eq("role", "admin")
-      .maybeSingle();
-    setIsAdmin(!!roleRow);
-
-    // Organization the user owns (preferred) …
-    const { data: owned } = await supabase
-      .from("organizations")
-      .select("id")
-      .eq("owner_id", uid)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (owned?.id) {
-      setManagedOrgId(owned.id);
-      setOrgRole("owner");
-      return;
-    }
-
-    // … otherwise a membership.
-    const { data: membership } = await supabase
-      .from("organization_members")
-      .select("organization_id, role")
-      .eq("user_id", uid)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (membership?.organization_id) {
-      setManagedOrgId(membership.organization_id);
-      setOrgRole((membership.role as AuthCtx["orgRole"]) ?? "viewer");
-    } else {
-      setManagedOrgId(null);
-      setOrgRole(null);
-    }
+    const access = await fetchAccess(uid);
+    setIsAdmin(access.isSuperAdmin);
+    setManagedOrgId(access.managedOrgId);
+    setOrgRole(access.orgRole);
   }, []);
 
   const refreshRole = useCallback(async () => {
@@ -118,21 +76,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, sess) => {
+    const unsubscribe = authApi.onAuthChange((_e, sess) => {
       setTimeout(() => {
         void applySession(sess);
       }, 0);
     });
 
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
+    authApi.getSession().then((s) => {
       void applySession(s);
     });
 
-    return () => sub.subscription.unsubscribe();
+    return unsubscribe;
   }, [applySession]);
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await authApi.signOut();
   };
 
   const isManager = orgRole === "owner" || orgRole === "organizer" || orgRole === "staff";
