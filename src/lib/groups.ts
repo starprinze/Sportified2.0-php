@@ -144,6 +144,54 @@ export async function generateGroupStage(
   if (error) throw error;
 }
 
+/** Preferred group size when groups are created automatically. */
+const TARGET_GROUP_SIZE = 4;
+
+/**
+ * How many groups to use for `teamCount` teams: about four teams each, never more
+ * groups than can hold two teams, and at least one.
+ */
+export function defaultGroupCount(teamCount: number): number {
+  if (teamCount < 2) return 1;
+  return Math.max(1, Math.min(Math.floor(teamCount / 2), Math.ceil(teamCount / TARGET_GROUP_SIZE)));
+}
+
+/** Deal team ids into `groupCount` buckets one at a time so sizes differ by at most one. */
+export function distributeIntoGroups(teamIds: string[], groupCount: number): string[][] {
+  const buckets: string[][] = Array.from({ length: Math.max(1, groupCount) }, () => []);
+  teamIds.forEach((id, i) => buckets[i % buckets.length].push(id));
+  return buckets;
+}
+
+/** "Group A", "Group B", ... "Group Z", then "Group 27", ... */
+export const defaultGroupName = (index: number) => `Group ${index < 26 ? String.fromCharCode(65 + index) : index + 1}`;
+
+/**
+ * Generate the group phase for an event from a flat list of team ids. This is what
+ * `generateFixtures` uses for the "group_knockout" format.
+ *  - Groups the organizer already created are kept and filled.
+ *  - If the event has no groups, they are created automatically.
+ *  - Locked group fixtures are preserved (see generateGroupStage).
+ */
+export async function generateGroupPhase(eventId: string, teamIds: string[]) {
+  if (teamIds.length < 2) throw new Error("Need at least 2 teams");
+
+  let groups = await listGroups(eventId);
+  if (groups.length === 0) {
+    const count = defaultGroupCount(teamIds.length);
+    for (let i = 0; i < count; i++) {
+      groups.push(await createGroup(eventId, defaultGroupName(i)));
+    }
+  }
+
+  // Never spread teams so thin that a group has fewer than two.
+  const usable = groups.slice(0, Math.max(1, Math.min(groups.length, Math.floor(teamIds.length / 2))));
+  const buckets = distributeIntoGroups(teamIds, usable.length);
+  const assignments: Record<string, string[]> = {};
+  usable.forEach((g, i) => (assignments[g.id] = buckets[i]));
+  await generateGroupStage(eventId, assignments);
+}
+
 /** Standings for a single group, driven by the sport profile. */
 export function groupStandings(
   groupMatches: MatchRow[],
