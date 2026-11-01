@@ -111,7 +111,7 @@ export default function Layout() {
       </main>
 
       <footer className="space-y-1 border-t border-border py-6 text-center text-xs text-muted-foreground">
-        <div>Tournament management for every community · Lovable Cloud</div>
+        <div>Tournament management for every community</div>
         <div>
           <Link to="/admin/login" className="transition-colors hover:text-foreground">
             Organizer login

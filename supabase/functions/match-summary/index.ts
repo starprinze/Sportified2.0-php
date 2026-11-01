@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
-    const prompt = `Write a short (3-4 sentence) energetic match recap for a campus tournament.
+    const prompt = `Write a short (3-4 sentence) energetic match recap for a sports tournament.
 
 Event: ${match.event?.name} (${match.event?.sport})
 Round ${match.round}, Match ${match.match_number}

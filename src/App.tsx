@@ -143,17 +143,21 @@ const App = () => (
                   <Route path="settings" element={<OrgSettings />} />
                 </Route>
 
-                {/* ----- Backward-compatible redirects ----- */}
-                <Route path="/admin" element={<Navigate to="/super-admin" replace />} />
-                <Route path="/admin/dashboard" element={<Navigate to="/super-admin" replace />} />
-                <Route path="/admin/events" element={<Navigate to="/super-admin/events" replace />} />
+                {/* ----- Backward-compatible redirects -----
+                    Every legacy /admin/* path is role-aware: Super Admins land in the
+                    platform area, organizers in their own workspace. Pages that only exist
+                    for Super Admins send organizers to their dashboard (never to a dead end).
+                    The target routes keep their own guards; this is navigation, not authorisation. */}
+                <Route path="/admin" element={<RoleAwareRedirect superAdminTo="/super-admin" organizerTo="/organizer" />} />
+                <Route path="/admin/dashboard" element={<RoleAwareRedirect superAdminTo="/super-admin" organizerTo="/organizer" />} />
+                <Route path="/admin/events" element={<RoleAwareRedirect superAdminTo="/super-admin/events" organizerTo="/organizer/events" />} />
                 <Route path="/admin/teams" element={<RoleAwareRedirect superAdminTo="/super-admin/teams" organizerTo="/organizer/teams" />} />
                 <Route path="/admin/fixtures" element={<RoleAwareRedirect superAdminTo="/super-admin/matches" organizerTo="/organizer/matches" />} />
                 <Route path="/admin/matches" element={<RoleAwareRedirect superAdminTo="/super-admin/matches" organizerTo="/organizer/matches" />} />
-                <Route path="/admin/organizations" element={<Navigate to="/super-admin/organizations" replace />} />
-                <Route path="/admin/users" element={<Navigate to="/super-admin/users" replace />} />
-                <Route path="/admin/notifications" element={<Navigate to="/super-admin/notifications" replace />} />
-                <Route path="/admin/settings" element={<Navigate to="/super-admin/settings" replace />} />
+                <Route path="/admin/notifications" element={<RoleAwareRedirect superAdminTo="/super-admin/notifications" organizerTo="/organizer/notifications" />} />
+                <Route path="/admin/settings" element={<RoleAwareRedirect superAdminTo="/super-admin/settings" organizerTo="/organizer/settings" />} />
+                <Route path="/admin/organizations" element={<RoleAwareRedirect superAdminTo="/super-admin/organizations" organizerTo="/organizer/settings" />} />
+                <Route path="/admin/users" element={<RoleAwareRedirect superAdminTo="/super-admin/users" organizerTo="/organizer" />} />
                 <Route path="/org" element={<Navigate to="/organizer" replace />} />
               </Routes>
             </Suspense>

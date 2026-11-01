@@ -83,7 +83,7 @@ export default function AdminSettings() {
                 id="up"
                 value={preset}
                 onChange={(e) => setPreset(e.target.value)}
-                placeholder="e.g. campus_sports_unsigned"
+                placeholder="e.g. sportified_unsigned"
                 maxLength={100}
               />
               <p className="text-xs text-muted-foreground mt-1">
