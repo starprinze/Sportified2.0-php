@@ -176,7 +176,7 @@ export const defaultGroupName = (index: number) => `Group ${index < 26 ? String.
 export async function generateGroupPhase(eventId: string, teamIds: string[]) {
   if (teamIds.length < 2) throw new Error("Need at least 2 teams");
 
-  let groups = await listGroups(eventId);
+  const groups = await listGroups(eventId);
   if (groups.length === 0) {
     const count = defaultGroupCount(teamIds.length);
     for (let i = 0; i < count; i++) {

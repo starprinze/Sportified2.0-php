@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed in-memory table double */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // In-memory stand-in for the two tables the group engine touches.

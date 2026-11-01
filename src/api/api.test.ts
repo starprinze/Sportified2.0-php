@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Controllable stand-in for the backend client. A resolver decides each query's result.
 interface Q { table: string; eq: Record<string, unknown>; ins: Record<string, unknown[]>; head: boolean; op: string; payload?: unknown }
 const h = vi.hoisted(() => ({
-  resolver: (_q: unknown): { data?: unknown; error?: unknown; count?: number } => ({ data: [] }),
+  resolver: (_q: Q): { data?: unknown; error?: unknown; count?: number } => ({ data: [] }),
   rpc: vi.fn(),
   signIn: vi.fn(), signUp: vi.fn(), signOut: vi.fn(), reset: vi.fn(), update: vi.fn(),
   getUser: vi.fn(), getSession: vi.fn(), listeners: [] as Array<(e: string, s: unknown) => void>,
