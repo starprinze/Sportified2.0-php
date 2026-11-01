@@ -1,0 +1,320 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 225 21% 93%;
+    --foreground: 259 33% 11%;
+    --card: 225 29% 97%;
+    --card-foreground: 259 33% 11%;
+    --popover: 225 29% 97%;
+    --popover-foreground: 259 33% 11%;
+    --primary: 260 53% 47%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 259 81% 65%;
+    --secondary: 225 21% 89%;
+    --secondary-foreground: 259 33% 11%;
+    --muted: 225 21% 89%;
+    --muted-foreground: 256 15% 36%;
+    --accent: 257 50% 89%;
+    --accent-foreground: 255 57% 32%;
+    --accent-text: 260 53% 47%;
+    --destructive: 358 66% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --live: 358 66% 45%;
+    --titanium: 219 14% 80%;
+    --border: 219 14% 80%;
+    --input: 219 14% 80%;
+    --ring: 260 53% 47%;
+    --success: 142 72% 24%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 260 40% 10%;
+    --radius: 0.25rem;
+    --cut: 14px;
+    --cut-sm: 8px;
+    --gradient-court: linear-gradient(135deg, hsl(260 53% 47%), hsl(260 53% 47%));
+    --gradient-hero: linear-gradient(transparent, transparent);
+    --gradient-hero-bg: linear-gradient(transparent, transparent);
+    --shadow-court: none;
+    --shadow-glow: none;
+    --shadow-card: none;
+    --shadow-elevated: 0 10px 28px -14px hsl(260 40% 10% / 0.35);
+    --sidebar-background: 225 29% 97%;
+    --sidebar-foreground: 259 33% 11%;
+    --sidebar-primary: 260 53% 47%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 225 21% 89%;
+    --sidebar-accent-foreground: 259 33% 11%;
+    --sidebar-border: 219 14% 80%;
+    --sidebar-ring: 260 53% 47%;
+  }
+
+  .dark {
+    --background: 259 33% 11%;
+    --foreground: 225 21% 93%;
+    --card: 261 33% 16%;
+    --card-foreground: 225 21% 93%;
+    --popover: 261 33% 16%;
+    --popover-foreground: 225 21% 93%;
+    --primary: 260 53% 47%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 259 81% 65%;
+    --secondary: 260 34% 21%;
+    --secondary-foreground: 225 21% 93%;
+    --muted: 260 34% 21%;
+    --muted-foreground: 256 17% 74%;
+    --accent: 252 37% 29%;
+    --accent-foreground: 225 21% 93%;
+    --accent-text: 257 84% 74%;
+    --destructive: 358 100% 71%;
+    --destructive-foreground: 259 33% 11%;
+    --live: 358 100% 71%;
+    --titanium: 219 14% 80%;
+    --border: 259 27% 25%;
+    --input: 259 27% 25%;
+    --ring: 257 84% 74%;
+    --success: 142 60% 50%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 260 40% 10%;
+    --radius: 0.25rem;
+    --cut: 14px;
+    --cut-sm: 8px;
+    --gradient-court: linear-gradient(135deg, hsl(260 53% 47%), hsl(260 53% 47%));
+    --gradient-hero: linear-gradient(transparent, transparent);
+    --gradient-hero-bg: linear-gradient(transparent, transparent);
+    --shadow-court: none;
+    --shadow-glow: none;
+    --shadow-card: none;
+    --shadow-elevated: 0 10px 28px -14px hsl(260 40% 10% / 0.35);
+    --sidebar-background: 261 37% 14%;
+    --sidebar-foreground: 225 21% 93%;
+    --sidebar-primary: 257 84% 74%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 260 34% 21%;
+    --sidebar-accent-foreground: 225 21% 93%;
+    --sidebar-border: 259 27% 25%;
+    --sidebar-ring: 257 84% 74%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Hanken Grotesk', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Hanken Grotesk', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    @apply tracking-tight;
+    line-height: 1.25;
+    font-weight: 600;
+  }
+  /* Mobile: prevent horizontal overflow */
+  #root {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+  /* Thumb-friendly tap targets on touch devices */
+  @media (hover: none) and (pointer: coarse) {
+    button, [role="button"], a.button, input, select, textarea {
+      min-height: 44px;
+    }
+  }
+}
+
+@layer utilities {
+  .bg-gradient-court { background-image: var(--gradient-court); }
+  .bg-gradient-hero { background-image: var(--gradient-hero); }
+  .bg-gradient-hero-bg { background-image: var(--gradient-hero-bg); }
+  .shadow-court { box-shadow: var(--shadow-court); }
+  .shadow-glow { box-shadow: var(--shadow-glow); }
+  .shadow-card { box-shadow: var(--shadow-card); }
+  .shadow-elevated { box-shadow: var(--shadow-elevated); }
+  .text-gradient-court {
+    background-image: var(--gradient-court);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .font-display {
+    font-family: 'Hanken Grotesk', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  /* Homepage-only type roles: a scoreboard-style display face and mono
+     digits for scores/stats, giving the marketing page its own signature
+     without touching the app-wide .font-display used in dashboards. */
+  .hp-display {
+    font-family: 'Big Shoulders Display', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    line-height: 1;
+  }
+  .hp-score {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer utilities {
+  /* Scoreboard marquee — pauses on hover/focus, respects reduced motion */
+  @keyframes hp-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  .hp-marquee-track {
+    animation: hp-marquee 28s linear infinite;
+  }
+  .hp-marquee-track:hover {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hp-marquee-track {
+      animation: none;
+    }
+  }
+}
+
+/* ============================================================
+   Tournament knockout bracket connectors
+   Pure-CSS lines linking each round to the next. Purple accent.
+   ============================================================ */
+@layer components {
+  .kbracket {
+    display: flex;
+    align-items: stretch;
+    gap: 3rem; /* room for the connector lines between columns */
+  }
+  .kround {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    min-width: 15rem;
+  }
+  /* A pair of feeder matches that converge into one next-round match */
+  .kpair {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    flex: 1 1 0;
+  }
+  /* vertical line joining the two feeder centres (at 25% / 75%) */
+  .kpair::before {
+    content: "";
+    position: absolute;
+    right: -1.5rem;
+    top: 25%;
+    bottom: 25%;
+    width: 2px;
+    background: hsl(var(--primary) / 0.45);
+    border-radius: 2px;
+  }
+  /* horizontal stub from the join into the next round */
+  .kpair::after {
+    content: "";
+    position: absolute;
+    right: -3rem;
+    top: 50%;
+    width: 1.5rem;
+    height: 2px;
+    background: hsl(var(--primary) / 0.45);
+  }
+  .kcell {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  /* horizontal stub out of each feeder match toward the vertical line */
+  .kpair .kcell::after {
+    content: "";
+    position: absolute;
+    right: -1.5rem;
+    top: 50%;
+    width: 1.5rem;
+    height: 2px;
+    background: hsl(var(--primary) / 0.45);
+  }
+  /* incoming stub into the next round's match (except the very first round) */
+  .kround:not(:first-child) > .kcell::before,
+  .kround:not(:first-child) > .kpair > .kcell::before {
+    content: "";
+    position: absolute;
+    left: -1.5rem;
+    top: 50%;
+    width: 1.5rem;
+    height: 2px;
+    background: hsl(var(--primary) / 0.45);
+  }
+  /* single-match final column keeps its incoming stub only */
+  .kround.kfinal > .kcell::after,
+  .kround.kfinal .kpair::before,
+  .kround.kfinal .kpair::after {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .kbracket { gap: 2rem; }
+    .kround { min-width: 13.5rem; }
+    .kpair::after { right: -2rem; }
+  }
+}
+
+/* ------------------------------------------------------------------
+   Design system utilities: Midnight Precision
+   ------------------------------------------------------------------ */
+@layer components {
+  /* Display face for headlines (never below 24px) and scoreboard numerals. */
+  .font-headline {
+    font-family: 'Big Shoulders Display', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    line-height: 1;
+  }
+  .font-score {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  /* Signature diagonal cut on two opposite corners. Restrained use only:
+     score plates, hero/feature panels, primary buttons, avatar tiles. */
+  .cut {
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  }
+  .cut-sm {
+    clip-path: polygon(0 0, calc(100% - var(--cut-sm)) 0, 100% var(--cut-sm), 100% 100%, var(--cut-sm) 100%, 0 calc(100% - var(--cut-sm)));
+  }
+  /* Controlled metallic accent: a 2px titanium rule on feature bands. */
+  .rule-titanium { border-top: 2px solid hsl(var(--titanium)); }
+  /* Skeleton / media placeholder */
+  .hatch {
+    background: repeating-linear-gradient(135deg, hsl(var(--border)) 0 1px, transparent 1px 10px);
+    border: 1px solid hsl(var(--border));
+  }
+  .live-dot { background: hsl(var(--live)); animation: live-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+/* Violet used as TEXT needs a lighter tone on dark surfaces (contrast 6.2:1
+   vs 2.3:1 for the button violet). Buttons keep --primary. */
+.dark .text-primary,
+.dark .hover\:text-primary:hover,
+.dark .group:hover .group-hover\:text-primary { color: hsl(var(--accent-text)); }

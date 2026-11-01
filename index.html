@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Sportilified — Live Brackets &amp; Scores</title>
+    <meta name="description" content="Create, manage and follow sports tournaments in every sport: live scores, fixtures, brackets, standings and predictions.">
+    <link rel="canonical" href="/" />
+
+    <meta name="theme-color" content="#191326" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preload" href="/fonts/hanken-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/hanken-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/big-shoulders-display-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Campus Sports" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    
+    
+    <meta property="og:type" content="website" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+  <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/d2098e8f-df77-4bd4-b33f-824d1d4da1e4">
+  <meta name="twitter:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/d2098e8f-df77-4bd4-b33f-824d1d4da1e4">
+  <meta property="og:title" content="Sportilified — Live Brackets &amp; Scores">
+  <meta name="twitter:title" content="Sportilified — Live Brackets &amp; Scores">
+  <meta property="og:description" content="Create, manage and follow sports tournaments in every sport: live scores, fixtures, brackets, standings and predictions.">
+  <meta name="twitter:description" content="Create, manage and follow sports tournaments in every sport: live scores, fixtures, brackets, standings and predictions.">
+    <script>
+      /* Applies the saved theme before first paint (no flash). Mirrors src/lib/theme.ts. */
+      (function () {
+        try {
+          var p = localStorage.getItem("sportified-theme");
+          if (p !== "light" && p !== "dark") p = "system";
+          var dark = p === "dark" || (p === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          var r = document.documentElement;
+          r.classList.add(dark ? "dark" : "light");
+          r.style.colorScheme = dark ? "dark" : "light";
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute("content", dark ? "#191326" : "#E8EAF0");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
