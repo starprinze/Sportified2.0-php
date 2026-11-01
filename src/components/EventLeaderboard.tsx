@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { countPredictionsForMatches, fetchEventLeaderboard } from "@/api/predictions";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Trophy, Medal, Target } from "lucide-react";
@@ -31,24 +31,13 @@ export function EventLeaderboard({ eventId, matchIds, preview = false }: Props) 
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const lbPromise = supabase
-        .from("event_leaderboard" as any)
-        .select("event_id,user_id,username,total_points,correct_predictions")
-        .eq("event_id", eventId)
-        .order("total_points", { ascending: false })
-        .limit(100);
-
-      const countPromise = matchIds.length
-        ? supabase
-            .from("predictions")
-            .select("id", { count: "exact", head: true })
-            .in("match_id", matchIds)
-        : Promise.resolve({ count: 0 } as { count: number });
-
-      const [{ data }, { count }] = await Promise.all([lbPromise, countPromise]);
+      const [lb, count] = await Promise.all([
+        fetchEventLeaderboard(eventId).catch(() => []),
+        countPredictionsForMatches(matchIds).catch(() => 0),
+      ]);
       if (cancelled) return;
-      setRows((data as unknown as Row[]) ?? []);
-      setPredictionCount(count ?? 0);
+      setRows(lb as unknown as Row[]);
+      setPredictionCount(count);
       setLoading(false);
     })();
     return () => {

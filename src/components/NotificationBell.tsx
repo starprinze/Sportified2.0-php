@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bell, Check } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { listRecentNotifications, markNotificationRead, markNotificationsRead } from "@/api/notifications";
+import { subscribeToChanges } from "@/api/realtime";
 import { Button } from "@/components/ui/button";
 import {
   Popover, PopoverContent, PopoverTrigger,
@@ -35,41 +36,26 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
 
   const load = async () => {
-    const { data } = await supabase
-      .from("notifications")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(30);
-    setItems((data as Notification[]) ?? []);
+    setItems(await listRecentNotifications<Notification>(30).catch(() => []));
   };
 
   useEffect(() => {
     load();
-    const channel = supabase
-      .channel("notifications-bell")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "notifications" },
-        () => load(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return subscribeToChanges(
+      { channel: "notifications-bell", table: "notifications" },
+      () => load(),
+    );
   }, []);
 
   const unread = items.filter((n) => !n.read_at);
 
   const markRead = async (id: string) => {
-    await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
+    await markNotificationRead(id).catch(() => undefined);
   };
 
   const markAllRead = async () => {
     if (!unread.length) return;
-    await supabase
-      .from("notifications")
-      .update({ read_at: new Date().toISOString() })
-      .in("id", unread.map((n) => n.id));
+    await markNotificationsRead(unread.map((n) => n.id)).catch(() => undefined);
   };
 
   return (

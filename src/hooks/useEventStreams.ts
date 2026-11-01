@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { subscribeToChanges } from "@/api/realtime";
 import {
   fetchPublicStreamsForEvent,
   fetchStreamForMatch,
@@ -44,37 +44,29 @@ export function useEventStreams(eventId: string | undefined) {
 
   useEffect(() => {
     if (!eventId) return;
-    const channel = supabase
-      .channel(`live-streams-${eventId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "live_streams", filter: `event_id=eq.${eventId}` },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const old = payload.old as { match_id?: string };
-            const matchId = old?.match_id;
-            if (matchId) {
-              setStreams((curr) => {
-                if (!(matchId in curr)) return curr;
-                const { [matchId]: _removed, ...rest } = curr;
-                return rest;
-              });
-            }
-            return;
+    return subscribeToChanges<{ match_id?: string }>(
+      { channel: `live-streams-${eventId}`, table: "live_streams", filter: `event_id=eq.${eventId}` },
+      ({ type, row, old }) => {
+        if (type === "DELETE") {
+          const matchId = old?.match_id;
+          if (matchId) {
+            setStreams((curr) => {
+              if (!(matchId in curr)) return curr;
+              const { [matchId]: _removed, ...rest } = curr;
+              return rest;
+            });
           }
-          const next = toLiveStream(payload.new);
-          if (!next) return;
-          setStreams((curr) => {
-            if (isPubliclyVisible(next)) return { ...curr, [next.match_id]: next };
-            const { [next.match_id]: _removed, ...rest } = curr;
-            return rest;
-          });
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+          return;
+        }
+        const next = toLiveStream(row);
+        if (!next) return;
+        setStreams((curr) => {
+          if (isPubliclyVisible(next)) return { ...curr, [next.match_id]: next };
+          const { [next.match_id]: _removed, ...rest } = curr;
+          return rest;
+        });
+      },
+    );
   }, [eventId]);
 
   /** Re-check one match (called when its details are opened). */

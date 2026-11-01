@@ -1,7 +1,9 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Trophy, Users, Radio, Calendar, Share2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { countEventTeams, getEvent } from "@/api/events";
+import { fetchEventMatches } from "@/api/matches";
+import { subscribeToChanges } from "@/api/realtime";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,32 +69,27 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
 
   const loadMatches = useCallback(async () => {
     if (!id) return;
-    const { data: mts } = await supabase
-      .from("matches")
-      .select(
-        "*, team_a:team_a_id(id,name,department), team_b:team_b_id(id,name,department), winner:winner_id(id,name)",
-      )
-      .eq("event_id", id)
-      .order("round")
-      .order("match_number");
-    setMatches((mts as any) ?? []);
+    try {
+      setMatches(await fetchEventMatches<MatchRow>(id));
+    } catch {
+      setMatches([]);
+    }
   }, [id]);
 
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     (async () => {
-      const [{ data: ev }, { count }] = await Promise.all([
-        supabase
-          .from("events")
-          .select("id,name,sport,start_date,end_date,status")
-          .eq("id", id)
-          .maybeSingle(),
-        supabase.from("teams").select("id", { count: "exact", head: true }).eq("event_id", id),
-      ]);
+      let ev: EventInfo | null = null;
+      let count = 0;
+      try {
+        [ev, count] = await Promise.all([getEvent<EventInfo>(id), countEventTeams(id)]);
+      } catch {
+        /* falls through to the "event not found" view, as before */
+      }
       if (cancelled) return;
-      setEvent(ev as EventInfo | null);
-      setTeamCount(count ?? 0);
+      setEvent(ev);
+      setTeamCount(count);
       await loadMatches();
       setLoading(false);
     })();
@@ -106,22 +103,16 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
   useEffect(() => {
     if (!id) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const channel = supabase
-      .channel(`matches-${id}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "matches", filter: `event_id=eq.${id}` },
-        () => {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => loadMatches(), 250);
-        },
-      )
-      .subscribe((status) => {
-        setLive(status === "SUBSCRIBED");
-      });
+    const unsubscribe = subscribeToChanges(
+      { channel: `matches-${id}`, table: "matches", filter: `event_id=eq.${id}`, onStatus: setLive },
+      () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => loadMatches(), 250);
+      },
+    );
     return () => {
       if (timer) clearTimeout(timer);
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [id, loadMatches]);
 

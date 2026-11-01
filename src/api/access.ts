@@ -52,3 +52,9 @@ export async function fetchHomeKind(userId: string): Promise<HomeKind> {
     .in("role", ["organizer", "staff"]).limit(1).maybeSingle();
   return membership ? "organizer" : "member";
 }
+
+/** Whether the signed-in user may manage an event (server-decided; used only to show controls). */
+export async function canManageEvent(eventId: string): Promise<boolean> {
+  const { data } = await supabase.rpc("can_manage_event", { _event_id: eventId });
+  return !!data;
+}

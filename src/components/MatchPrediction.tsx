@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { clearPrediction, getMyPrediction, savePrediction } from "@/api/predictions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
@@ -54,18 +54,16 @@ export function MatchPrediction({
       return;
     }
     setLoading(true);
-    supabase
-      .from("predictions")
-      .select("prediction")
-      .eq("match_id", matchId)
-      .eq("user_id", user.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
+    getMyPrediction(matchId, user.id)
+      .then((p) => {
         if (cancelled) return;
-        if (error) {
-          setErrorMsg(friendlyError(error.message));
-        }
-        setPick((data?.prediction as Choice) ?? null);
+        setPick(p);
+        setLoading(false);
+      })
+      .catch((err: Error) => {
+        if (cancelled) return;
+        setErrorMsg(friendlyError(err.message));
+        setPick(null);
         setLoading(false);
       });
     return () => {
@@ -95,20 +93,17 @@ export function MatchPrediction({
     setPendingChoice(choice);
 
     // Upsert: insert or change pick. Backend RLS still enforces deadline + not started.
-    const { error } = await supabase
-      .from("predictions")
-      .upsert(
-        { user_id: user.id, match_id: matchId, prediction: choice },
-        { onConflict: "user_id,match_id" },
-      );
-
-    setPendingChoice(null);
-    if (error) {
-      const msg = friendlyError(error.message);
+    try {
+      await savePrediction(matchId, user.id, choice);
+    } catch (err) {
+      setPendingChoice(null);
+      const msg = friendlyError((err as Error).message);
       setErrorMsg(msg);
       toast.error(msg);
       return;
     }
+
+    setPendingChoice(null);
     setPick(choice);
     toast.success(pick ? "Prediction updated!" : "Prediction locked in!");
   };
@@ -117,18 +112,16 @@ export function MatchPrediction({
     setErrorMsg(null);
     if (!user || !pick || locked) return;
     setClearing(true);
-    const { error } = await supabase
-      .from("predictions")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("match_id", matchId);
-    setClearing(false);
-    if (error) {
-      const msg = friendlyError(error.message);
+    try {
+      await clearPrediction(matchId, user.id);
+    } catch (err) {
+      setClearing(false);
+      const msg = friendlyError((err as Error).message);
       setErrorMsg(msg);
       toast.error(msg);
       return;
     }
+    setClearing(false);
     setPick(null);
     toast.success("Prediction cleared");
   };

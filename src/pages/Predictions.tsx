@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Trophy } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { listActiveEvents } from "@/api/events";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -19,12 +19,9 @@ export default function Predictions() {
   const [events, setEvents] = useState<EventRow[]>([]);
 
   useEffect(() => {
-    supabase
-      .from("events")
-      .select("id,name,sport,status")
-      .neq("status", "archived")
-      .order("start_date", { ascending: false })
-      .then(({ data }) => setEvents((data as EventRow[]) ?? []));
+    listActiveEvents<EventRow>()
+      .then(setEvents)
+      .catch(() => setEvents([]));
   }, []);
 
   return (

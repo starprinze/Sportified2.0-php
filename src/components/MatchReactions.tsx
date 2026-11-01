@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { addReaction, listReactions } from "@/api/engagement";
+import { subscribeToChanges } from "@/api/realtime";
 import { cn } from "@/lib/utils";
 
 const EMOJIS = ["🔥", "👏", "😱", "💪", "⚽"];
@@ -25,13 +26,10 @@ export function MatchReactions({ matchId }: { matchId: string }) {
   const clientId = getClientId();
 
   const load = async () => {
-    const { data } = await supabase
-      .from("match_reactions")
-      .select("emoji,client_id")
-      .eq("match_id", matchId);
+    const data = await listReactions(matchId).catch(() => null);
     const next: Record<string, number> = {};
     const my = new Set<string>();
-    (data as Reaction[] | null)?.forEach((r) => {
+    data?.forEach((r) => {
       next[r.emoji] = (next[r.emoji] ?? 0) + 1;
       if (r.client_id === clientId) my.add(r.emoji);
     });
@@ -41,17 +39,10 @@ export function MatchReactions({ matchId }: { matchId: string }) {
 
   useEffect(() => {
     load();
-    const ch = supabase
-      .channel(`reactions-${matchId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "match_reactions", filter: `match_id=eq.${matchId}` },
-        () => load(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    return subscribeToChanges(
+      { channel: `reactions-${matchId}`, table: "match_reactions", filter: `match_id=eq.${matchId}` },
+      () => load(),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
@@ -59,9 +50,8 @@ export function MatchReactions({ matchId }: { matchId: string }) {
     if (mine.has(emoji)) return;
     setMine((s) => new Set(s).add(emoji));
     setCounts((c) => ({ ...c, [emoji]: (c[emoji] ?? 0) + 1 }));
-    await supabase
-      .from("match_reactions")
-      .insert({ match_id: matchId, emoji, client_id: clientId });
+    // The tap is optimistic; a failed save is not surfaced, as before.
+    await addReaction(matchId, emoji, clientId).catch(() => undefined);
   };
 
   return (

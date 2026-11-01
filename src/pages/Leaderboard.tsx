@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { listActiveEvents } from "@/api/events";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Trophy, ArrowRight } from "lucide-react";
@@ -22,14 +22,14 @@ export default function Leaderboard() {
   useEffect(() => {
     setLoading(true);
     setFailed(false);
-    supabase
-      .from("events")
-      .select("id,name,sport,status")
-      .neq("status", "archived")
-      .order("start_date", { ascending: false })
-      .then(({ data, error }) => {
-        if (error) setFailed(true);
-        setEvents((data as EventRow[]) ?? []);
+    listActiveEvents<EventRow>()
+      .then((data) => {
+        setEvents(data);
+        setLoading(false);
+      })
+      .catch(() => {
+        setFailed(true);
+        setEvents([]);
         setLoading(false);
       });
   }, [reload]);

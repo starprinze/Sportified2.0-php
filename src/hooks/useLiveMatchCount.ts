@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { listLiveMatchIds } from "@/api/matches";
+import { subscribeToChanges } from "@/api/realtime";
 
 /**
  * Number of matches currently live (match status, not stream status).
@@ -15,33 +16,31 @@ export function useLiveMatchCount(): number {
 
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from("matches")
-      .select("id")
-      .eq("status", "live")
-      .limit(200)
-      .then(({ data }) => {
-        if (!cancelled && data) setIds(new Set(data.map((r: { id: string }) => r.id)));
-      });
+    listLiveMatchIds()
+      .then((live) => {
+        if (!cancelled) setIds(new Set(live));
+      })
+      .catch(() => undefined);
 
-    const channel = supabase
-      .channel(channelName)
-      .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, (payload) => {
-        const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as { id?: string; status?: string };
-        if (!row?.id) return;
+    const unsubscribe = subscribeToChanges<{ id?: string; status?: string }>(
+      { channel: channelName, table: "matches" },
+      ({ type, row, old }) => {
+        const r = type === "DELETE" ? old : row;
+        if (!r?.id) return;
+        const id = r.id;
         setIds((curr) => {
-          const live = payload.eventType !== "DELETE" && row.status === "live";
-          if (live === curr.has(row.id)) return curr;
+          const live = type !== "DELETE" && r.status === "live";
+          if (live === curr.has(id)) return curr;
           const next = new Set(curr);
-          if (live) next.add(row.id); else next.delete(row.id);
+          if (live) next.add(id); else next.delete(id);
           return next;
         });
-      })
-      .subscribe();
+      },
+    );
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [channelName]);
 

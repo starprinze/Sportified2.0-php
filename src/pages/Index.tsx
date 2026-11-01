@@ -1,7 +1,9 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Trophy, ArrowRight, Radio, Search, Zap, Shield, Medal, Target, Network, Users, Camera, Bell, LineChart, Building2, Sparkles } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchHomeData } from "@/api/home";
+import { galleryThumbnailUrl as thumbUrl } from "@/api/media";
+import { subscribeToChanges } from "@/api/realtime";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,16 +14,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { SPORT_PROFILES } from "@/lib/sports";
 import { MatchPlateCard } from "@/components/MatchPlateCard";
 import { FeatureBand, ScorePlate } from "@/components/system";
-
-const PHOTO_BUCKET = "event-photos";
-
-function thumbUrl(path: string | null, fallback: string) {
-  if (!path) return fallback;
-  const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path, {
-    transform: { width: 400, height: 400, resize: "cover" },
-  });
-  return data.publicUrl ?? fallback;
-}
 
 function sportMeta(sportId: string) {
   const p = SPORT_PROFILES[sportId];
@@ -113,59 +105,16 @@ export default function Index() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const matchSelect =
-        "id,event_id,match_number,round,status,score_a,score_b,team_a:team_a_id(name),team_b:team_b_id(name)";
-
-      const [evRes, liveRes, upRes, doneRes, lbRes, hlRes, teamRes, matchLightRes] =
-        await Promise.all([
-          supabase
-            .from("events")
-            .select("id,name,sport,start_date,end_date,status")
-            .neq("status", "archived")
-            .order("start_date", { ascending: false }),
-          supabase
-            .from("matches")
-            .select(matchSelect)
-            .eq("status", "live")
-            .order("created_at", { ascending: false })
-            .limit(6),
-          supabase
-            .from("matches")
-            .select(matchSelect)
-            .eq("status", "pending")
-            .not("team_a_id", "is", null)
-            .not("team_b_id", "is", null)
-            .order("created_at", { ascending: false })
-            .limit(6),
-          supabase
-            .from("matches")
-            .select(matchSelect)
-            .eq("status", "completed")
-            .order("created_at", { ascending: false })
-            .limit(4),
-          supabase
-            .from("leaderboard" as never)
-            .select("user_id,username,total_points")
-            .order("total_points", { ascending: false })
-            .limit(5),
-          supabase
-            .from("event_photos")
-            .select("id,event_id,url,thumbnail_url,caption,media_type")
-            .order("created_at", { ascending: false })
-            .limit(8),
-          supabase.from("teams").select("id,event_id"),
-          supabase.from("matches").select("id,event_id,status"),
-        ]);
-
+      const d = await fetchHomeData<Event, MatchRow, LeaderRow, Highlight, LightTeam, LightMatch>();
       if (cancelled) return;
-      setEvents((evRes.data as Event[]) ?? []);
-      setLiveMatches(((liveRes.data as unknown) as MatchRow[]) ?? []);
-      setUpcomingMatches(((upRes.data as unknown) as MatchRow[]) ?? []);
-      setRecentResults(((doneRes.data as unknown) as MatchRow[]) ?? []);
-      setTopPlayers((lbRes.data as unknown as LeaderRow[]) ?? []);
-      setHighlights(((hlRes.data as unknown) as Highlight[]) ?? []);
-      setTeamsLight((teamRes.data as LightTeam[]) ?? []);
-      setMatchesLight((matchLightRes.data as LightMatch[]) ?? []);
+      setEvents(d.events);
+      setLiveMatches(d.liveMatches);
+      setUpcomingMatches(d.upcomingMatches);
+      setRecentResults(d.recentResults);
+      setTopPlayers(d.topPlayers);
+      setHighlights(d.highlights);
+      setTeamsLight(d.teams);
+      setMatchesLight(d.matches);
       setLoading(false);
     })();
     return () => {
@@ -175,31 +124,24 @@ export default function Index() {
 
   // Realtime: only subscribe while there are (or might be) live matches.
   useEffect(() => {
-    const channel = supabase
-      .channel("home-live-matches")
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "matches" },
-        (payload) => {
-          const m = payload.new as MatchRow;
-          setLiveMatches((curr) => {
-            const idx = curr.findIndex((x) => x.id === m.id);
-            if (m.status === "live") {
-              if (idx >= 0) {
-                const copy = [...curr];
-                copy[idx] = { ...copy[idx], ...m };
-                return copy;
-              }
-              return curr;
+    return subscribeToChanges<MatchRow>(
+      { channel: "home-live-matches", table: "matches", event: "UPDATE" },
+      ({ row: m }) => {
+        if (!m) return;
+        setLiveMatches((curr) => {
+          const idx = curr.findIndex((x) => x.id === m.id);
+          if (m.status === "live") {
+            if (idx >= 0) {
+              const copy = [...curr];
+              copy[idx] = { ...copy[idx], ...m };
+              return copy;
             }
-            return idx >= 0 ? curr.filter((x) => x.id !== m.id) : curr;
-          });
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+            return curr;
+          }
+          return idx >= 0 ? curr.filter((x) => x.id !== m.id) : curr;
+        });
+      },
+    );
   }, []);
 
   const totalLive = liveMatches.length;

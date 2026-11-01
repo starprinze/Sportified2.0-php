@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Trophy, Search } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { listActiveEvents } from "@/api/events";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -37,15 +37,16 @@ export default function Events() {
     let cancelled = false;
     setLoading(true);
     setFailed(false);
-    supabase
-      .from("events")
-      .select("id,name,sport,start_date,end_date,status")
-      .neq("status", "archived")
-      .order("start_date", { ascending: false })
-      .then(({ data, error }) => {
+    listActiveEvents<EventRow>()
+      .then((data) => {
         if (cancelled) return;
-        if (error) setFailed(true);
-        setEvents((data as EventRow[]) ?? []);
+        setEvents(data);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        setEvents([]);
         setLoading(false);
       });
     return () => {

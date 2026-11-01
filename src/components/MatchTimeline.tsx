@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { addCommentary, deleteCommentary, listCommentary } from "@/api/engagement";
+import { subscribeToChanges } from "@/api/realtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -67,27 +68,15 @@ export function MatchTimeline({
   }, [eventTypes]);
 
   const load = async () => {
-    const { data } = await supabase
-      .from("match_events")
-      .select("*")
-      .eq("match_id", matchId)
-      .order("created_at", { ascending: true });
-    setItems((data as Item[]) ?? []);
+    setItems(await listCommentary<Item>(matchId).catch(() => []));
   };
 
   useEffect(() => {
     load();
-    const ch = supabase
-      .channel(`match-events-${matchId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "match_events", filter: `match_id=eq.${matchId}` },
-        () => load(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    return subscribeToChanges(
+      { channel: `match-events-${matchId}`, table: "match_events", filter: `match_id=eq.${matchId}` },
+      () => load(),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
@@ -96,20 +85,19 @@ export function MatchTimeline({
     const meta = metaFor(eventType);
     const text = body.trim() || meta.label;
     setBusy(true);
-    const { error } = await supabase.from("match_events").insert({
-      match_id: matchId,
-      body: text,
-      minute: minute ? Number(minute) : null,
-      event_type: eventType,
-    });
+    try {
+      await addCommentary({ matchId, body: text, minute: minute ? Number(minute) : null, eventType });
+    } catch (err) {
+      setBusy(false);
+      return toast.error((err as Error).message);
+    }
     setBusy(false);
-    if (error) return toast.error(error.message);
     setBody("");
     setMinute("");
   };
 
   const remove = async (id: string) => {
-    await supabase.from("match_events").delete().eq("id", id);
+    await deleteCommentary(id).catch(() => undefined);
   };
 
   return (

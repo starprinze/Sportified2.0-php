@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { listFixtures } from "@/api/matches";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 
@@ -19,12 +19,9 @@ export default function Fixtures() {
   const [fixtures, setFixtures] = useState<FixtureRow[]>([]);
 
   useEffect(() => {
-    supabase
-      .from("matches")
-      .select("id,event_id,round,match_number,status,prediction_deadline,team_a:team_a_id(name),team_b:team_b_id(name)")
-      .order("prediction_deadline", { ascending: true, nullsFirst: false })
-      .limit(24)
-      .then(({ data }) => setFixtures((((data as unknown) as FixtureRow[]) ?? [])));
+    listFixtures<FixtureRow>()
+      .then(setFixtures)
+      .catch(() => setFixtures([]));
   }, []);
 
   return (

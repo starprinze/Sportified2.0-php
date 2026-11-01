@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { listActiveEvents } from "@/api/events";
+import { countEventMedia } from "@/api/media";
 import { Card } from "@/components/ui/card";
 import { Camera } from "lucide-react";
 import { ErrorState } from "@/components/system";
@@ -22,24 +23,18 @@ export default function Gallery() {
     setLoading(true);
     setFailed(false);
     (async () => {
-      const { data: evts, error } = await supabase
-        .from("events")
-        .select("id, name, start_date")
-        .neq("status", "archived")
-        .order("start_date", { ascending: false });
-      if (error) {
+      let list: EventRow[];
+      try {
+        list = await listActiveEvents<EventRow>();
+      } catch {
         setFailed(true);
         setLoading(false);
         return;
       }
-      const list = (evts as EventRow[]) ?? [];
       const withCounts = await Promise.all(
         list.map(async (e) => {
-          const { count } = await supabase
-            .from("event_photos")
-            .select("id", { count: "exact", head: true })
-            .eq("event_id", e.id);
-          return { ...e, photo_count: count ?? 0 };
+          const count = await countEventMedia(e.id).catch(() => 0);
+          return { ...e, photo_count: count };
         }),
       );
       setEvents(withCounts.filter((e) => (e.photo_count ?? 0) > 0));

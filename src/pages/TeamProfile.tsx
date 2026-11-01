@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchTeamProfile, type TeamProfileData } from "@/api/teams";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -53,60 +53,20 @@ export default function TeamProfile() {
     if (!id) return;
     (async () => {
       setLoading(true);
-      const { data: t } = await supabase.from("teams").select("*").eq("id", id).maybeSingle();
-      if (!t) {
-        setLoading(false);
-        return;
+      let profile: TeamProfileData<TeamRow, EventRow, MatchHistoryRow> | null = null;
+      try {
+        profile = await fetchTeamProfile<TeamRow, EventRow, MatchHistoryRow>(id);
+      } catch {
+        profile = null; // shown as "team not found", as before
       }
-      setTeam(t as TeamRow);
-
-      const { data: ev } = await supabase.from("events").select("*").eq("id", t.event_id).maybeSingle();
-      if (ev) setEvent(ev as EventRow);
-
-      const { data: canMng } = await supabase.rpc("can_manage_event", { _event_id: t.event_id });
-      setCanManage(!!canMng);
-
-      // Find all teams with same name (cross-event identity by name)
-      const { data: sameTeams } = await supabase
-        .from("teams")
-        .select("*")
-        .ilike("name", t.name);
-      const sameTeamsList = (sameTeams as TeamRow[]) ?? [];
-      setAllSameNameTeams(sameTeamsList);
-      const teamIds = sameTeamsList.map((x) => x.id);
-      setTeamsById(Object.fromEntries(sameTeamsList.map((x) => [x.id, x])));
-
-      // Fetch all matches involving any of those team ids
-      if (teamIds.length) {
-        const { data: ms } = await supabase
-          .from("matches")
-          .select("*")
-          .or(teamIds.map((tid) => `team_a_id.eq.${tid},team_b_id.eq.${tid}`).join(","))
-          .eq("status", "completed");
-        setHistory((ms as MatchHistoryRow[]) ?? []);
-
-        // Fetch events for those matches
-        const eventIds = Array.from(new Set((ms ?? []).map((m: any) => m.event_id)));
-        if (eventIds.length) {
-          const { data: evs } = await supabase.from("events").select("*").in("id", eventIds);
-          setEventsById(Object.fromEntries((evs ?? []).map((e: any) => [e.id, e])));
-        }
-
-        // Also fetch opponent team names
-        const opponentIds = Array.from(
-          new Set(
-            (ms ?? [])
-              .flatMap((m: any) => [m.team_a_id, m.team_b_id])
-              .filter((x): x is string => !!x && !teamIds.includes(x))
-          )
-        );
-        if (opponentIds.length) {
-          const { data: opps } = await supabase.from("teams").select("*").in("id", opponentIds);
-          setTeamsById((prev) => ({
-            ...prev,
-            ...Object.fromEntries((opps ?? []).map((x: any) => [x.id, x])),
-          }));
-        }
+      if (profile) {
+        setTeam(profile.team);
+        if (profile.event) setEvent(profile.event);
+        setCanManage(profile.canManage);
+        setAllSameNameTeams(profile.sameNameTeams);
+        setTeamsById(profile.teamsById);
+        setHistory(profile.history);
+        setEventsById(profile.eventsById);
       }
       setLoading(false);
     })();

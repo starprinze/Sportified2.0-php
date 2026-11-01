@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { Radio } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { listPublicMatches } from "@/api/matches";
+import { subscribeToChanges } from "@/api/realtime";
 import { Card } from "@/components/ui/card";
 
 
@@ -34,36 +35,30 @@ export default function Matches() {
     let cancelled = false;
     setLoading(true);
     setFailed(false);
-    supabase
-      .from("matches")
-      .select(
-        "id,event_id,round,match_number,status,score_a,score_b,prediction_deadline,team_a:team_a_id(name),team_b:team_b_id(name)",
-      )
-      .in("status", ["live", "pending", "completed"])
-      .order("created_at", { ascending: false })
-      .limit(36)
-      .then(({ data, error }) => {
+    listPublicMatches<MatchItem>()
+      .then((data) => {
         if (cancelled) return;
-        if (error) setFailed(true);
-        setMatches(((data as unknown) as MatchItem[]) ?? []);
+        setMatches(data);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        setMatches([]);
         setLoading(false);
       });
 
-    const channel = supabase
-      .channel("matches-page")
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "matches" },
-        (payload) => {
-          const m = payload.new as MatchItem;
-          setMatches((curr) => curr.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
-        },
-      )
-      .subscribe();
+    const unsubscribe = subscribeToChanges<MatchItem>(
+      { channel: "matches-page", table: "matches", event: "UPDATE" },
+      ({ row: m }) => {
+        if (!m) return;
+        setMatches((curr) => curr.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
+      },
+    );
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [reload]);
 
