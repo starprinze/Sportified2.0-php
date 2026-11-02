@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { AuthShell } from "@/components/AuthShell";
+import { errMsg } from "@/lib/errors";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -85,8 +86,8 @@ export default function Login() {
         toast.success("Account created. You can sign in now.");
         setMode("signin");
       }
-    } catch (err: any) {
-      toast.error(err.message ?? "Auth error");
+    } catch (err) {
+      toast.error(errMsg(err, "Auth error"));
     } finally {
       setLoading(false);
     }
@@ -104,8 +105,8 @@ export default function Login() {
         toast.info("An admin already exists. Ask them to grant you access.");
         await refreshAdminExists();
       }
-    } catch (err: any) {
-      toast.error(err.message ?? "Could not claim admin");
+    } catch (err) {
+      toast.error(errMsg(err, "Could not claim admin"));
     } finally {
       setClaiming(false);
     }

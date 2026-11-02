@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import { CircleCheckBig } from "lucide-react";
 import { AuthShell } from "@/components/AuthShell";
+import { errMsg } from "@/lib/errors";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -42,8 +43,8 @@ export default function ResetPassword() {
       setDone(true);
       toast.success("Password updated");
       setTimeout(() => navigate("/login", { replace: true }), 1800);
-    } catch (err: any) {
-      toast.error(err.message ?? "Failed to update password");
+    } catch (err) {
+      toast.error(errMsg(err, "Failed to update password"));
     } finally {
       setLoading(false);
     }

@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Mail, ArrowLeft } from "lucide-react";
 import { AuthShell } from "@/components/AuthShell";
+import { errMsg } from "@/lib/errors";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -20,8 +21,8 @@ export default function ForgotPassword() {
     try {
       await requestPasswordReset(email.trim(), `${window.location.origin}/reset-password`);
       setSent(true);
-    } catch (err: any) {
-      toast.error(err.message ?? "Failed to send reset email");
+    } catch (err) {
+      toast.error(errMsg(err, "Failed to send reset email"));
     } finally {
       setLoading(false);
     }

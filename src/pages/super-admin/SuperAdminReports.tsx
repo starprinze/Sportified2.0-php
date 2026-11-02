@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Download, FileText } from "lucide-react";
 import { EmptyState, PageHeader, StatusChip } from "@/components/system";
+import { errMsg } from "@/lib/errors";
 
 interface EventRow {
   id: string;
@@ -44,8 +45,8 @@ export default function SuperAdminReports() {
     try {
       downloadExportedFile(await exportEventFile(id, "excel"));
       toast.success("Export ready");
-    } catch (e: any) {
-      toast.error(e.message ?? "Export failed");
+    } catch (e) {
+      toast.error(errMsg(e, "Export failed"));
     } finally {
       setBusyId(null);
     }

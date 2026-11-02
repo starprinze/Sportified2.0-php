@@ -19,8 +19,12 @@ import {
   type GroupRow,
 } from "@/lib/groups";
 import type { MatchRow } from "@/components/BracketView";
+
+/** A match row that may belong to a group (group_id is not part of the shared MatchRow type). */
+type GroupedMatch = MatchRow & { group_id?: string | null };
 import { StandingsTable } from "@/components/StandingsTable";
 import type { SportProfile } from "@/lib/sports";
+import { errMsg } from "@/lib/errors";
 
 interface TeamOpt { id: string; name: string }
 
@@ -50,7 +54,7 @@ export function GroupManager({
   const [assign, setAssign] = useState<Record<string, string>>({});
 
   const groupMatches = useMemo(
-    () => matches.filter((m) => (m as any).group_id),
+    () => matches.filter((m) => (m as GroupedMatch).group_id),
     [matches],
   );
 
@@ -62,13 +66,13 @@ export function GroupManager({
       // Seed assignments from existing group matches.
       const seed: Record<string, string> = {};
       groupMatches.forEach((m) => {
-        const gid = (m as any).group_id as string;
+        const gid = (m as GroupedMatch).group_id as string;
         if (m.team_a_id) seed[m.team_a_id] = gid;
         if (m.team_b_id) seed[m.team_b_id] = gid;
       });
       setAssign((prev) => ({ ...seed, ...prev }));
-    } catch (e: any) {
-      toast.error(e.message ?? "Could not load groups");
+    } catch (e) {
+      toast.error(errMsg(e, "Could not load groups"));
     } finally {
       setLoading(false);
     }
@@ -86,8 +90,8 @@ export function GroupManager({
       await createGroup(eventId, name);
       setNewName("");
       await refresh();
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error(errMsg(e));
     } finally {
       setBusy(false);
     }
@@ -99,8 +103,8 @@ export function GroupManager({
       await deleteGroup(id);
       await refresh();
       onChanged();
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error(errMsg(e));
     }
   };
 
@@ -108,8 +112,8 @@ export function GroupManager({
     try {
       await updateGroup(id, { qualify_count });
       setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, qualify_count } : g)));
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error(errMsg(e));
     }
   };
 
@@ -121,7 +125,7 @@ export function GroupManager({
     });
     const total = Object.values(assignments).reduce((n, a) => n + a.length, 0);
     if (total < 2) return toast.error("Assign at least two teams to groups first");
-    if (matches.some((m) => (m as any).group_id) &&
+    if (matches.some((m) => (m as GroupedMatch).group_id) &&
       !confirm("Regenerate group fixtures? Unlocked group matches are replaced.")) return;
     setBusy(true);
     try {
@@ -129,8 +133,8 @@ export function GroupManager({
       toast.success("Group fixtures generated");
       onChanged();
       await refresh();
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error(errMsg(e));
     } finally {
       setBusy(false);
     }
@@ -178,7 +182,7 @@ export function GroupManager({
         <div className="grid gap-3 md:grid-cols-2">
           {groups.map((g) => {
             const teamsInGroup = teams.filter((t) => assign[t.id] === g.id);
-            const gMatches = groupMatches.filter((m) => (m as any).group_id === g.id);
+            const gMatches = groupMatches.filter((m) => (m as GroupedMatch).group_id === g.id);
             const standings = groupStandings(gMatches, profile);
             return (
               <div key={g.id} className="rounded-lg border border-border p-3 space-y-2">

@@ -24,6 +24,7 @@ import {
   RefreshCw, MoreVertical, ShieldCheck, Building2, UserCog, Ban, CheckCircle2,
   KeyRound, Trash2, UserRound, ScrollText, Search, LogIn,
 } from "lucide-react";
+import { errMsg } from "@/lib/errors";
 
 type PlatformRole = "super_admin" | "org_admin" | "staff" | "viewer";
 
@@ -39,6 +40,8 @@ interface AdminUserRow {
   memberships: Membership[];
 }
 interface OrgOpt { id: string; name: string }
+/** The union of fields the admin-users function returns across its actions. */
+interface AdminResponse { users?: AdminUserRow[]; organizations?: OrgOpt[]; entries?: AuditEntry[]; action_link?: string }
 interface AuditEntry {
   id: string;
   actor_email: string | null;
@@ -92,9 +95,7 @@ export default function AdminUsers() {
   const [showAudit, setShowAudit] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
 
-  const call = async (payload: Record<string, unknown>) => {
-    return (await callAdminUsers(payload)) as any;
-  };
+  const call = (payload: Record<string, unknown>) => callAdminUsers<AdminResponse>(payload);
 
   const load = async () => {
     setLoading(true);
@@ -104,9 +105,9 @@ export default function AdminUsers() {
       setUsers(data.users ?? []);
       setOrgs(data.organizations ?? []);
       setSelected(new Set());
-    } catch (e: any) {
+    } catch (e) {
       setLoadFailed(true);
-      toast.error(e.message ?? "Failed to load users");
+      toast.error(errMsg(e, "Failed to load users"));
     } finally {
       setLoading(false);
     }
@@ -118,8 +119,8 @@ export default function AdminUsers() {
     try {
       const data = await call({ action: "audit" });
       setAudit(data.entries ?? []);
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to load audit log");
+    } catch (e) {
+      toast.error(errMsg(e, "Failed to load audit log"));
     }
   };
 
@@ -130,8 +131,8 @@ export default function AdminUsers() {
       toast.success(ok);
       await load();
       return true;
-    } catch (e: any) {
-      toast.error(e.message ?? "Action failed");
+    } catch (e) {
+      toast.error(errMsg(e, "Action failed"));
       return false;
     } finally {
       setBusy(false);
@@ -156,7 +157,8 @@ export default function AdminUsers() {
   const toggleOne = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -216,8 +218,8 @@ export default function AdminUsers() {
       } else {
         toast.error("No link returned");
       }
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed");
+    } catch (e) {
+      toast.error(errMsg(e, "Failed"));
     } finally {
       setBusy(false);
     }
@@ -235,8 +237,8 @@ export default function AdminUsers() {
       }
       toast.success("Bulk action complete");
       await load();
-    } catch (e: any) {
-      toast.error(e.message ?? "Bulk action failed");
+    } catch (e) {
+      toast.error(errMsg(e, "Bulk action failed"));
     } finally {
       setBusy(false);
     }

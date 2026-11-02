@@ -65,6 +65,8 @@ export function recoverFromModuleLoadError(error: unknown, source = "") {
   return true;
 }
 
+// React.lazy itself requires ComponentType<any>: component props vary per route.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> {

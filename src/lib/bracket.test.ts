@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed chainable database double */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock supabase client used inside bracket.ts

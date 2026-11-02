@@ -32,7 +32,7 @@ declare global {
     cloudinary?: {
       createUploadWidget: (
         options: Record<string, unknown>,
-        callback: (error: unknown, result: { event: string; info: any }) => void,
+        callback: (error: unknown, result: { event: string; info: Record<string, unknown> }) => void,
       ) => { open: () => void; close: () => void; destroy: () => void };
     };
   }

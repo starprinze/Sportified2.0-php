@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState, ErrorState } from "@/components/system";
 import { toast } from "sonner";
 import { Camera, Upload, Trash2, X } from "lucide-react";
+import { errMsg } from "@/lib/errors";
 
 interface PhotoRow {
   id: string;
@@ -103,7 +104,7 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
           eventId, file: blob, contentType: blob.type || file.type, extension: ext, isVideo, width, height,
         });
         ok++;
-      } catch (err: any) {
+      } catch (err) {
         console.error(err);
         failed++;
       }
