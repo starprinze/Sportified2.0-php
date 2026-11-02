@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { galleryThumbnailUrl as thumbUrl, listEventGallery, removeGalleryItem, uploadGalleryItem } from "@/api/media";
 import { subscribeToChanges } from "@/api/realtime";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { EmptyState, ErrorState } from "@/components/system";
 import { toast } from "sonner";
 import { Camera, Upload, Trash2, X } from "lucide-react";
 
@@ -43,18 +43,27 @@ async function downscaleToBlob(file: File, maxDim = 2000): Promise<Blob> {
 
 export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: boolean }) {
   const [photos, setPhotos] = useState<PhotoRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  const loadedOnce = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [lightbox, setLightbox] = useState<PhotoRow | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const load = async () => {
-    setPhotos(await listEventGallery<PhotoRow>(eventId).catch(() => []));
-    setLoading(false);
-  };
+  const load = useCallback(async () => {
+    try {
+      setPhotos(await listEventGallery<PhotoRow>(eventId));
+      loadedOnce.current = true;
+      setPhase("ready");
+    } catch {
+      // A failed background refresh keeps what is already on screen; only a failed first load is an error.
+      if (!loadedOnce.current) setPhase("error");
+    }
+  }, [eventId]);
 
   useEffect(() => {
-    load();
+    setPhase("loading");
+    loadedOnce.current = false;
+    void load();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribeToChanges(
       { channel: `event-photos-${eventId}`, table: "event_photos", filter: `event_id=eq.${eventId}` },
@@ -117,9 +126,10 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Camera className="h-4 w-4" /> {photos.length} item{photos.length === 1 ? "" : "s"}
+          <Camera className="h-4 w-4" aria-hidden />
+          <span><span className="font-score">{photos.length}</span> {photos.length === 1 ? "item" : "items"}</span>
         </div>
         {isAdmin && (
           <>
@@ -129,55 +139,52 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
               accept="image/*,video/*"
               multiple
               className="hidden"
+              aria-label="Choose photos or videos to upload"
               onChange={(e) => handleFiles(e.target.files)}
             />
-            <Button
-              onClick={() => fileInput.current?.click()}
-              disabled={uploading}
-              className="shadow-court"
-            >
-              <Upload className="h-4 w-4 mr-1" /> {uploading ? "Uploading…" : "Upload media"}
+            <Button onClick={() => fileInput.current?.click()} disabled={uploading} className="gap-1.5">
+              <Upload className="h-4 w-4" aria-hidden /> {uploading ? "Uploading…" : "Upload media"}
             </Button>
           </>
         )}
       </div>
 
-      {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+      {phase === "loading" ? (
+        <div role="status" aria-busy="true" className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+          <span className="sr-only">Loading gallery…</span>
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="aspect-square rounded-md bg-muted animate-pulse" />
+            <div key={i} className="aspect-square animate-pulse border border-border bg-muted motion-reduce:animate-none" />
           ))}
         </div>
+      ) : phase === "error" ? (
+        <ErrorState
+          title="Could not load the gallery"
+          description="Check your connection and try again."
+          onRetry={() => { setPhase("loading"); void load(); }}
+        />
       ) : photos.length === 0 ? (
-        <Card className="p-12 text-center">
-          <Camera className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-          <h3 className="font-display font-semibold mb-1">No media yet</h3>
-          <p className="text-sm text-muted-foreground">
-            {isAdmin ? "Upload tournament photos and video highlights to share with everyone." : "Check back soon for highlights."}
-          </p>
-        </Card>
+        <EmptyState
+          icon={<Camera className="h-8 w-8" aria-hidden />}
+          title="No media yet"
+          description={isAdmin ? "Upload tournament photos and video highlights to share with everyone." : "Check back soon for highlights."}
+        />
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
           {photos.map((p) => {
             const isVideo = p.media_type === "video";
             return (
-              <div key={p.id} className="group relative aspect-square overflow-hidden rounded-md bg-muted">
+              <li key={p.id} className="group relative aspect-square overflow-hidden border border-border bg-muted">
                 <button
                   onClick={() => setLightbox(p)}
-                  className="absolute inset-0 focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  aria-label={p.caption ?? (isVideo ? "Open video" : "Open photo")}
                 >
                   {isVideo ? (
                     <>
-                      <video
-                        src={p.url}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="h-full w-full object-cover"
-                      />
+                      <video src={p.url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                       <span className="absolute inset-0 grid place-items-center bg-black/20">
-                        <span className="grid place-items-center h-10 w-10 rounded-full bg-background/80 backdrop-blur">
-                          <span className="ml-0.5 border-y-[6px] border-y-transparent border-l-[10px] border-l-foreground" />
+                        <span className="grid h-10 w-10 place-items-center bg-background/80 backdrop-blur">
+                          <span className="ml-0.5 border-y-[6px] border-l-[10px] border-y-transparent border-l-foreground" />
                         </span>
                       </span>
                     </>
@@ -187,7 +194,7 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
                       alt={p.caption ?? "Event photo"}
                       loading="lazy"
                       decoding="async"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                     />
                   )}
                 </button>
@@ -195,49 +202,39 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
                   <Button
                     variant="destructive"
                     size="icon"
-                    className="absolute top-1.5 right-1.5 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute right-1.5 top-1.5 h-8 w-8 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
                     onClick={() => removePhoto(p)}
+                    aria-label="Delete this item"
                     title="Delete"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       <Dialog open={!!lightbox} onOpenChange={(o) => !o && setLightbox(null)}>
-        <DialogContent className="max-w-5xl p-0 overflow-hidden bg-background border-0">
+        <DialogContent className="max-w-5xl overflow-hidden border-0 bg-background p-0">
+          <DialogTitle className="sr-only">{lightbox?.caption ?? "Media viewer"}</DialogTitle>
           {lightbox && (
             <div className="relative">
               {lightbox.media_type === "video" ? (
-                <video
-                  src={lightbox.url}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="w-full h-auto max-h-[85vh] bg-black"
-                />
+                <video src={lightbox.url} controls autoPlay playsInline className="h-auto max-h-[85vh] w-full bg-black" />
               ) : (
-                <img
-                  src={lightbox.url}
-                  alt={lightbox.caption ?? "Event photo"}
-                  className="w-full h-auto max-h-[85vh] object-contain bg-black"
-                />
+                <img src={lightbox.url} alt={lightbox.caption ?? "Event photo"} className="h-auto max-h-[85vh] w-full bg-black object-contain" />
               )}
               <button
                 onClick={() => setLightbox(null)}
-                className="absolute top-3 right-3 grid place-items-center h-9 w-9 rounded-full bg-background/80 hover:bg-background backdrop-blur"
+                className="absolute right-3 top-3 grid h-9 w-9 place-items-center bg-background/80 backdrop-blur hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Close"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden />
               </button>
               {lightbox.caption && (
-                <div className="px-4 py-3 text-sm text-muted-foreground border-t border-border">
-                  {lightbox.caption}
-                </div>
+                <div className="border-t border-border px-4 py-3 text-sm text-muted-foreground">{lightbox.caption}</div>
               )}
             </div>
           )}

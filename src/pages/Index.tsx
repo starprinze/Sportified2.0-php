@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Trophy, ArrowRight, Radio, Search, Zap, Shield, Medal, Target, Network, Users, Camera, Bell, LineChart, Building2, Sparkles } from "lucide-react";
-import { fetchHomeData } from "@/api/home";
+import { fetchHomeData, type HomeSection } from "@/api/home";
 import { galleryThumbnailUrl as thumbUrl } from "@/api/media";
 import { subscribeToChanges } from "@/api/realtime";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { SPORT_PROFILES } from "@/lib/sports";
 import { MatchPlateCard } from "@/components/MatchPlateCard";
-import { FeatureBand, ScorePlate } from "@/components/system";
+import { ErrorState, FeatureBand, ScorePlate } from "@/components/system";
 
 function sportMeta(sportId: string) {
   const p = SPORT_PROFILES[sportId];
@@ -97,6 +97,8 @@ export default function Index() {
   const [teamsLight, setTeamsLight] = useState<LightTeam[]>([]);
   const [matchesLight, setMatchesLight] = useState<LightMatch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState<HomeSection[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [search, setSearch] = useState("");
   const [sportFilter, setSportFilter] = useState<string>("all");
@@ -115,12 +117,21 @@ export default function Index() {
       setHighlights(d.highlights);
       setTeamsLight(d.teams);
       setMatchesLight(d.matches);
+      setFailed(d.failed);
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  const retryHome = () => {
+    setLoading(true);
+    setReloadKey((k) => k + 1);
+  };
+  const isFailed = (...sections: HomeSection[]) => sections.some((x) => failed.includes(x));
+  // Parts of the page that have no section of their own to show an error in.
+  const sideFailed = isFailed("leaderboard", "highlights", "teams", "matches");
 
   // Realtime: only subscribe while there are (or might be) live matches.
   useEffect(() => {
@@ -227,6 +238,15 @@ export default function Index() {
         </div>
       </FeatureBand>
 
+      {sideFailed && !loading && (
+        <div role="alert" className="border-b border-border bg-muted/40">
+          <div className="container flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+            <span>Some information on this page could not be loaded. What you see may be incomplete.</span>
+            <Button variant="outline" size="sm" onClick={retryHome}>Try again</Button>
+          </div>
+        </div>
+      )}
+
       {/* ============================================================ LIVE SCOREBOARD TICKER (signature element) */}
       {totalLive > 0 && (
         <section aria-label="Live scores ticker" className="border-b border-border bg-card overflow-hidden">
@@ -265,6 +285,8 @@ export default function Index() {
       <section className="container py-10 sm:py-14 space-y-10">
         <MatchGroup
           heading="Live Now"
+          failed={isFailed("live")}
+          onRetry={retryHome}
           subheading="Scores update in real time as the games unfold."
           icon={Radio}
           matches={liveMatches}
@@ -274,6 +296,8 @@ export default function Index() {
         />
         <MatchGroup
           heading="Upcoming"
+          failed={isFailed("upcoming")}
+          onRetry={retryHome}
           subheading="Get your predictions in before kickoff."
           icon={Calendar}
           matches={upcomingMatches}
@@ -283,6 +307,8 @@ export default function Index() {
         />
         <MatchGroup
           heading="Recent Results"
+          failed={isFailed("results")}
+          onRetry={retryHome}
           subheading="The latest final scores from across the platform."
           icon={Trophy}
           matches={recentResults}
@@ -348,6 +374,8 @@ export default function Index() {
               <div key={i} className="h-48 rounded-md bg-muted animate-pulse" />
             ))}
           </div>
+        ) : isFailed("events") ? (
+          <ErrorState title="Could not load tournaments" description="Check your connection and try again." onRetry={retryHome} />
         ) : events.length === 0 ? (
           <Card className="p-12 text-center">
             <Trophy className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
@@ -574,6 +602,8 @@ function MatchGroup({
   loading,
   emptyText,
   variant,
+  failed,
+  onRetry,
 }: {
   heading: string;
   subheading: string;
@@ -582,6 +612,8 @@ function MatchGroup({
   loading: boolean;
   emptyText: string;
   variant: "live" | "upcoming" | "completed";
+  failed?: boolean;
+  onRetry?: () => void;
 }) {
   return (
     <div>
@@ -613,6 +645,8 @@ function MatchGroup({
             <div key={i} className="h-36 rounded-md bg-muted animate-pulse" />
           ))}
         </div>
+      ) : failed ? (
+        <ErrorState title={`Could not load ${heading.toLowerCase()}`} description="Check your connection and try again." onRetry={onRetry} />
       ) : matches.length === 0 ? (
         <Card className="p-8 text-center text-muted-foreground text-sm">{emptyText}</Card>
       ) : (

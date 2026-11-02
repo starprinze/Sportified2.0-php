@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listFixtureEvents } from "@/api/events";
 import { downloadExportedFile, exportEventFile, generateMatchSummary } from "@/api/exports";
 import { fetchEventMatches, setMatchSummary, setPredictionDeadline } from "@/api/matches";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Sparkles, RotateCcw, FileDown, FileText, Wand2, Clock, Plus, Lock, Unlock, ArrowLeftRight, Trash2, MapPin, Pencil } from "lucide-react";
@@ -55,31 +55,48 @@ export default function AdminFixtures() {
   const [summaryView, setSummaryView] = useState<MatchRow | null>(null);
   const [summaryDraft, setSummaryDraft] = useState("");
   const [savingSummary, setSavingSummary] = useState(false);
+  const [eventsPhase, setEventsPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [matchesPhase, setMatchesPhase] = useState<"loading" | "ready" | "error">("ready");
+  const loadedFor = useRef("");
+
+  const loadEvents = useCallback(async () => {
+    setEventsPhase("loading");
+    try {
+      const list = await listFixtureEvents<Event>(!isSuperAdmin ? managedOrgId : null);
+      setEvents(list);
+      setEventId((curr) => curr || list[0]?.id || "");
+      setEventsPhase("ready");
+    } catch {
+      setEventsPhase("error");
+    }
+  }, [isSuperAdmin, managedOrgId]);
 
   useEffect(() => {
-    listFixtureEvents<Event>(!isSuperAdmin ? managedOrgId : null)
-      .catch(() => [] as Event[])
-      .then((list) => {
-        setEvents(list);
-        if (list.length && !eventId) setEventId(list[0].id);
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuperAdmin, managedOrgId]);
+    void loadEvents();
+  }, [loadEvents]);
 
   const currentEvent = events.find((e) => e.id === eventId);
 
-  const load = async () => {
-    if (!eventId) { setMatches([]); setTeams([]); return; }
-    const [data, teamData] = await Promise.all([
-      fetchEventMatches<MatchRow>(eventId).catch(() => [] as MatchRow[]),
-      listEventTeamNames<TeamOpt>(eventId).catch(() => [] as TeamOpt[]),
-    ]);
-    setMatches(data);
-    setTeams(teamData);
-  };
+  const load = useCallback(async () => {
+    if (!eventId) { setMatches([]); setTeams([]); setMatchesPhase("ready"); return; }
+    if (loadedFor.current !== eventId) setMatchesPhase("loading");
+    try {
+      const [data, teamData] = await Promise.all([
+        fetchEventMatches<MatchRow>(eventId),
+        listEventTeamNames<TeamOpt>(eventId),
+      ]);
+      setMatches(data);
+      setTeams(teamData);
+      loadedFor.current = eventId;
+      setMatchesPhase("ready");
+    } catch {
+      // A failed refresh after an edit keeps the screen as it was; only a failed first load is an error.
+      if (loadedFor.current === eventId) toast.error("Could not refresh fixtures");
+      else setMatchesPhase("error");
+    }
+  }, [eventId]);
 
-
-  useEffect(() => { load(); }, [eventId]);
+  useEffect(() => { void load(); }, [load]);
 
   const handleGenerate = async () => {
     if (!eventId || !currentEvent) return;
@@ -204,43 +221,53 @@ export default function AdminFixtures() {
   const showStandings =
     currentEvent?.format === "round_robin" || currentEvent?.format === "league";
 
+  if (eventsPhase === "loading") return <LoadingState rows={3} label="Loading events" />;
+  if (eventsPhase === "error") {
+    return <ErrorState title="Could not load events" description="Check your connection and try again." onRetry={loadEvents} />;
+  }
+
   return (
-    <div>
-      <h1 className="text-2xl font-display font-bold mb-6">Fixtures & Scores</h1>
-      <div className="flex flex-wrap items-end gap-3 mb-6">
+    <div className="max-w-6xl">
+      <PageHeader title="Fixtures and scores" description="Generate brackets, edit fixtures and record results." />
+
+      {events.length === 0 ? (
+        <EmptyState icon={<Sparkles className="h-8 w-8" aria-hidden />} title="Create an event first" description="Fixtures are generated for an event's registered teams." />
+      ) : (
+      <>
+      <div className="mb-6 flex flex-wrap items-end gap-3">
         <div className="min-w-[220px]">
-          <Label>Event</Label>
+          <Label htmlFor="fx-event">Event</Label>
           <Select value={eventId} onValueChange={setEventId}>
-            <SelectTrigger><SelectValue placeholder="Select event" /></SelectTrigger>
+            <SelectTrigger id="fx-event"><SelectValue placeholder="Select event" /></SelectTrigger>
             <SelectContent>
               {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
-        <Button onClick={handleGenerate} disabled={busy || !eventId} className="shadow-court">
-          <Sparkles className="h-4 w-4 mr-1" /> Generate fixtures
+        <Button onClick={handleGenerate} disabled={busy || !eventId} className="gap-1.5">
+          <Sparkles className="h-4 w-4" aria-hidden /> {busy ? "Generating…" : "Generate fixtures"}
         </Button>
         {eventId && (
-          <Button variant={showEditor ? "secondary" : "outline"} onClick={() => setShowEditor((v) => !v)}>
-            <Pencil className="h-4 w-4 mr-1" /> {showEditor ? "Hide editor" : "Fixture editor"}
+          <Button variant={showEditor ? "secondary" : "outline"} onClick={() => setShowEditor((v) => !v)} aria-pressed={showEditor} className="gap-1.5">
+            <Pencil className="h-4 w-4" aria-hidden /> {showEditor ? "Hide editor" : "Fixture editor"}
           </Button>
         )}
         {matches.length > 0 && (
           <>
-            <Button variant="outline" onClick={handleReset}>
-              <RotateCcw className="h-4 w-4 mr-1" /> Reset
+            <Button variant="outline" onClick={handleReset} className="gap-1.5">
+              <RotateCcw className="h-4 w-4" aria-hidden /> Reset
             </Button>
-            <Button variant="outline" onClick={() => handleExport("pdf")} disabled={exporting}>
-              <FileText className="h-4 w-4 mr-1" /> PDF
+            <Button variant="outline" onClick={() => handleExport("pdf")} disabled={exporting} className="gap-1.5">
+              <FileText className="h-4 w-4" aria-hidden /> PDF
             </Button>
-            <Button variant="outline" onClick={() => handleExport("excel")} disabled={exporting}>
-              <FileDown className="h-4 w-4 mr-1" /> Excel
+            <Button variant="outline" onClick={() => handleExport("excel")} disabled={exporting} className="gap-1.5">
+              <FileDown className="h-4 w-4" aria-hidden /> Excel
             </Button>
-            <Button variant="outline" onClick={() => handleExport("csv")} disabled={exporting}>
-              <FileDown className="h-4 w-4 mr-1" /> CSV
+            <Button variant="outline" onClick={() => handleExport("csv")} disabled={exporting} className="gap-1.5">
+              <FileDown className="h-4 w-4" aria-hidden /> CSV
             </Button>
-            <Button variant="outline" onClick={() => handleExport("docx")} disabled={exporting}>
-              <FileText className="h-4 w-4 mr-1" /> DOCX
+            <Button variant="outline" onClick={() => handleExport("docx")} disabled={exporting} className="gap-1.5">
+              <FileText className="h-4 w-4" aria-hidden /> DOCX
             </Button>
           </>
         )}
@@ -264,25 +291,32 @@ export default function AdminFixtures() {
         </>
       )}
 
-      {matches.length === 0 ? (
-        <Card className="p-12 text-center text-muted-foreground">
-          No fixtures yet. Click "Generate fixtures" to build the {currentEvent?.format ?? "bracket"}.
-        </Card>
+      {matchesPhase === "loading" ? (
+        <LoadingState rows={3} label="Loading fixtures" />
+      ) : matchesPhase === "error" ? (
+        <ErrorState title="Could not load fixtures" description="Check your connection and try again." onRetry={load} />
+      ) : matches.length === 0 ? (
+        <EmptyState
+          icon={<Sparkles className="h-8 w-8" aria-hidden />}
+          title="No fixtures yet"
+          description={`Generate fixtures to build the ${(currentEvent?.format ?? "bracket").replace(/_/g, " ")}.`}
+          action={eventId && !busy ? { label: "Generate fixtures", onClick: handleGenerate } : undefined}
+        />
       ) : (
         <>
           {showStandings && (
-            <Card className="p-4 mb-6 shadow-card">
-              <h2 className="text-lg font-display font-semibold mb-3">Standings</h2>
+            <section aria-labelledby="standings" className="mb-6 border border-border bg-card p-4">
+              <h2 id="standings" className="font-headline mb-3 text-2xl">Standings</h2>
               <StandingsTable rows={standings} profile={sportProfile} />
-            </Card>
+            </section>
           )}
           <BracketView matches={matches} onScoreClick={openScore} />
 
           {/* Prediction deadlines for upcoming matches */}
           {matches.some((m) => m.status === "pending" && m.team_a_id && m.team_b_id) && (
-            <Card className="p-4 mt-6 shadow-card">
-              <h2 className="text-lg font-display font-semibold mb-1 flex items-center gap-2">
-                <Clock className="h-4 w-4" /> Prediction deadlines
+            <section aria-labelledby="deadlines" className="mt-6 border border-border bg-card p-4">
+              <h2 id="deadlines" className="font-headline mb-1 flex items-center gap-2 text-2xl">
+                <Clock className="h-4 w-4" aria-hidden /> Prediction deadlines
               </h2>
               <p className="text-xs text-muted-foreground mb-3">
                 Set when predictions close for each upcoming match. Leave empty to allow predictions until the score is recorded.
@@ -294,24 +328,24 @@ export default function AdminFixtures() {
                     <DeadlineRow key={m.id} match={m} onSaved={load} />
                   ))}
               </div>
-            </Card>
+            </section>
           )}
 
           {/* Per-match AI summary list for completed matches */}
           {matches.some((m) => m.status === "completed") && (
-            <Card className="p-4 mt-6 shadow-card">
-              <h2 className="text-lg font-display font-semibold mb-3">AI match recaps</h2>
+            <section aria-labelledby="recaps" className="mt-6 border border-border bg-card p-4">
+              <h2 id="recaps" className="font-headline mb-3 text-2xl">AI match recaps</h2>
               <div className="space-y-2">
                 {matches.filter((m) => m.status === "completed").map((m) => (
                   <div key={m.id} className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0">
                     <div className="min-w-0 flex-1 text-sm">
                       <div className="truncate">
-                        {m.team_a?.name} <span className="font-mono text-muted-foreground">{m.score_a}</span>
+                        {m.team_a?.name} <span className="font-score text-muted-foreground">{m.score_a}</span>
                         {" – "}
-                        <span className="font-mono text-muted-foreground">{m.score_b}</span> {m.team_b?.name}
+                        <span className="font-score text-muted-foreground">{m.score_b}</span> {m.team_b?.name}
                       </div>
                       <button
-                        className="text-xs text-primary hover:underline"
+                        className="text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => {
                           setSummaryView(m);
                           setSummaryDraft((m as any).summary ?? "");
@@ -327,15 +361,17 @@ export default function AdminFixtures() {
                       onClick={() => generateSummary(m)}
                       disabled={aiBusy === m.id}
                     >
-                      <Wand2 className="h-3.5 w-3.5 mr-1" />
+                      <Wand2 className="mr-1 h-3.5 w-3.5" aria-hidden />
                       {aiBusy === m.id ? "Writing…" : (m as any).summary ? "Regenerate" : "Generate recap"}
                     </Button>
                   </div>
                 ))}
               </div>
-            </Card>
+            </section>
           )}
         </>
+      )}
+      </>
       )}
 
       <Dialog open={!!scoringMatch} onOpenChange={(o) => !o && setScoringMatch(null)}>
@@ -354,12 +390,12 @@ export default function AdminFixtures() {
             <form onSubmit={saveScore} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label>{scoringMatch.team_a?.name}</Label>
-                  <Input type="number" min={0} value={scoreA} onChange={(e) => setScoreA(e.target.value)} />
+                  <Label htmlFor="score-a">{scoringMatch.team_a?.name}</Label>
+                  <Input id="score-a" type="number" min={0} inputMode="numeric" className="font-score" value={scoreA} onChange={(e) => setScoreA(e.target.value)} />
                 </div>
                 <div>
-                  <Label>{scoringMatch.team_b?.name}</Label>
-                  <Input type="number" min={0} value={scoreB} onChange={(e) => setScoreB(e.target.value)} />
+                  <Label htmlFor="score-b">{scoringMatch.team_b?.name}</Label>
+                  <Input id="score-b" type="number" min={0} inputMode="numeric" className="font-score" value={scoreB} onChange={(e) => setScoreB(e.target.value)} />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -376,7 +412,7 @@ export default function AdminFixtures() {
                     <Button type="submit" variant="secondary">
                       Save score
                     </Button>
-                    <Button type="button" onClick={handleFinish} className="shadow-court">
+                    <Button type="button" onClick={handleFinish}>
                       Finish match
                     </Button>
                   </>
@@ -408,6 +444,7 @@ export default function AdminFixtures() {
             )}
           </DialogHeader>
           <Textarea
+            aria-label="Match recap"
             value={summaryDraft}
             onChange={(e) => setSummaryDraft(e.target.value)}
             placeholder="Write a recap of the match — key plays, MVP, turning points…"
@@ -445,7 +482,7 @@ export default function AdminFixtures() {
                 setSummaryView(null);
                 load();
               }}
-              className="shadow-court"
+             
             >
               {savingSummary ? "Saving…" : "Save recap"}
             </Button>
@@ -487,6 +524,7 @@ function DeadlineRow({ match, onSaved }: { match: MatchRow; onSaved: () => void 
       </div>
       <Input
         type="datetime-local"
+        aria-label={`Prediction deadline for ${match.team_a?.name ?? "team A"} vs ${match.team_b?.name ?? "team B"}`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         className="h-9 w-auto text-sm"
@@ -533,11 +571,11 @@ function FixtureEditor({
   const rounds = Array.from(new Set(matches.map((m) => m.round ?? 1))).sort((a, b) => a - b);
 
   return (
-    <Card className="p-4 mb-6 shadow-card">
-      <div className="flex items-center justify-between gap-3 mb-3">
+    <section aria-labelledby="fx-editor" className="mb-6 border border-border bg-card p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-display font-semibold flex items-center gap-2">
-            <Pencil className="h-4 w-4" /> Fixture editor
+          <h2 id="fx-editor" className="font-headline flex items-center gap-2 text-2xl">
+            <Pencil className="h-4 w-4" aria-hidden /> Fixture editor
           </h2>
           <p className="text-xs text-muted-foreground">
             Set teams, venue and kick-off time. Lock a fixture to protect it from regeneration.
@@ -570,7 +608,7 @@ function FixtureEditor({
           ))}
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -616,14 +654,14 @@ function FixtureRow({
     );
 
   return (
-    <div className="rounded-lg border border-border p-3 space-y-2">
+    <div className="space-y-2 border border-border p-3">
       <div className="flex items-center gap-2 flex-wrap">
         <Select
           value={match.team_a_id ?? "none"}
           onValueChange={(v) => changeTeam("team_a_id", v)}
           disabled={!editable || busy}
         >
-          <SelectTrigger className="h-9 w-[150px]"><SelectValue placeholder="Team A" /></SelectTrigger>
+          <SelectTrigger className="h-9 w-[150px]" aria-label="Team A"><SelectValue placeholder="Team A" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">— TBD —</SelectItem>
             {teams.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
@@ -636,6 +674,7 @@ function FixtureRow({
           disabled={!editable || busy}
           onClick={() => run(() => swapHomeAway(match.id), "Home/away swapped")}
           title="Swap home/away"
+          aria-label="Swap home and away"
         >
           <ArrowLeftRight className="h-4 w-4" />
         </Button>
@@ -644,20 +683,21 @@ function FixtureRow({
           onValueChange={(v) => changeTeam("team_b_id", v)}
           disabled={!editable || busy}
         >
-          <SelectTrigger className="h-9 w-[150px]"><SelectValue placeholder="Team B" /></SelectTrigger>
+          <SelectTrigger className="h-9 w-[150px]" aria-label="Team B"><SelectValue placeholder="Team B" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">— TBD —</SelectItem>
             {teams.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground capitalize ml-auto">{match.status}</span>
+        <StatusChip className="ml-auto capitalize">{match.status}</StatusChip>
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
         <div className="relative flex-1 min-w-[160px]">
-          <MapPin className="h-4 w-4 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <MapPin className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             className="h-9 pl-8"
+            aria-label="Venue"
             placeholder="Venue"
             value={venue}
             onChange={(e) => setVenue(e.target.value)}
@@ -666,6 +706,7 @@ function FixtureRow({
         </div>
         <Input
           type="datetime-local"
+          aria-label="Kick-off time"
           className="h-9 w-auto"
           value={when}
           onChange={(e) => setWhen(e.target.value)}
@@ -681,6 +722,7 @@ function FixtureRow({
           disabled={busy}
           onClick={() => run(() => setFixtureLock(match.id, !locked), locked ? "Unlocked" : "Locked")}
           title={locked ? "Unlock fixture" : "Lock fixture"}
+          aria-label={locked ? "Unlock fixture" : "Lock fixture"}
         >
           {locked ? <Lock className="h-4 w-4 text-primary" /> : <Unlock className="h-4 w-4" />}
         </Button>
@@ -693,6 +735,7 @@ function FixtureRow({
             if (confirm("Delete this fixture?")) run(() => deleteFixture(match.id), "Fixture deleted");
           }}
           title="Delete fixture"
+          aria-label="Delete fixture"
         >
           <Trash2 className="h-4 w-4" />
         </Button>

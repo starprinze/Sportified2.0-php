@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { callAdminUsers } from "@/api/adminUsers";
 import { useAuth } from "@/hooks/useAuth";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, ErrorState, LoadingState, PageHeader, StatusChip, type ChipTone } from "@/components/system";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -50,11 +49,11 @@ interface AuditEntry {
   created_at: string;
 }
 
-const ROLE_META: Record<PlatformRole, { label: string; cls: string }> = {
-  super_admin: { label: "Super Admin", cls: "bg-primary text-primary-foreground" },
-  org_admin: { label: "Organization Admin", cls: "bg-accent text-accent-foreground" },
-  staff: { label: "Staff", cls: "bg-secondary text-secondary-foreground" },
-  viewer: { label: "Viewer", cls: "bg-muted text-muted-foreground" },
+const ROLE_META: Record<PlatformRole, { label: string; tone: ChipTone }> = {
+  super_admin: { label: "Super Admin", tone: "primary" },
+  org_admin: { label: "Organization Admin", tone: "warning" },
+  staff: { label: "Staff", tone: "neutral" },
+  viewer: { label: "Viewer", tone: "neutral" },
 };
 
 function platformRole(u: AdminUserRow): PlatformRole {
@@ -73,6 +72,7 @@ export default function AdminUsers() {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [orgs, setOrgs] = useState<OrgOpt[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
@@ -98,12 +98,14 @@ export default function AdminUsers() {
 
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const data = await call({ action: "list", page: 1, perPage: 200 });
       setUsers(data.users ?? []);
       setOrgs(data.organizations ?? []);
       setSelected(new Set());
     } catch (e: any) {
+      setLoadFailed(true);
       toast.error(e.message ?? "Failed to load users");
     } finally {
       setLoading(false);
@@ -241,40 +243,42 @@ export default function AdminUsers() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-display font-bold">Role &amp; Access Management</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage platform roles, organization access, and account status.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const next = !showAudit;
-              setShowAudit(next);
-              if (next) loadAudit();
-            }}
-          >
-            <ScrollText className="h-4 w-4 mr-2" /> Audit log
-          </Button>
-          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </Button>
-        </div>
-      </div>
+    <div className="max-w-6xl space-y-6">
+      <PageHeader
+        kicker="Super Admin"
+        title="Users and access"
+        description="Manage platform roles, organization access and account status."
+        className="mb-0 sm:mb-0"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={showAudit}
+              onClick={() => {
+                const next = !showAudit;
+                setShowAudit(next);
+                if (next) loadAudit();
+              }}
+              className="gap-2"
+            >
+              <ScrollText className="h-4 w-4" aria-hidden /> Audit log
+            </Button>
+            <Button variant="outline" size="sm" onClick={load} disabled={loading} className="gap-2">
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden /> Refresh
+            </Button>
+          </>
+        }
+      />
 
       {showAudit ? (
-        <Card className="p-0 overflow-hidden">
-          <div className="p-4 border-b border-border flex items-center gap-2">
-            <ScrollText className="h-4 w-4 text-primary" />
-            <h2 className="font-semibold">Role &amp; permission audit log</h2>
+        <section aria-labelledby="audit-title" className="overflow-hidden border border-border bg-card">
+          <div className="flex items-center gap-2 border-b border-border p-4">
+            <ScrollText className="h-4 w-4 text-primary" aria-hidden />
+            <h2 id="audit-title" className="font-headline text-2xl">Role and permission audit log</h2>
           </div>
           {audit.length === 0 ? (
-            <p className="text-sm text-muted-foreground p-6 text-center">No changes recorded yet.</p>
+            <p className="p-6 text-center text-sm text-muted-foreground">No changes recorded yet.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -293,7 +297,7 @@ export default function AdminUsers() {
                       {new Date(a.created_at).toLocaleString()}
                     </TableCell>
                     <TableCell className="text-sm">{a.actor_email ?? "—"}</TableCell>
-                    <TableCell><Badge variant="outline" className="text-[10px]">{a.action}</Badge></TableCell>
+                    <TableCell><StatusChip>{a.action}</StatusChip></TableCell>
                     <TableCell className="text-sm">{a.target_email ?? "—"}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {a.details && Object.keys(a.details).length ? JSON.stringify(a.details) : "—"}
@@ -303,22 +307,23 @@ export default function AdminUsers() {
               </TableBody>
             </Table>
           )}
-        </Card>
+        </section>
       ) : (
         <>
           {/* Filters */}
           <div className="flex flex-wrap items-end gap-3">
             <div className="relative flex-1 min-w-[200px]">
-              <Search className="h-4 w-4 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
                 className="pl-8"
+                aria-label="Search users by name or email"
                 placeholder="Search name or email…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
             <Select value={roleFilter} onValueChange={setRoleFilter}>
-              <SelectTrigger className="w-[170px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[170px]" aria-label="Filter by role"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All roles</SelectItem>
                 <SelectItem value="super_admin">Super Admin</SelectItem>
@@ -328,14 +333,14 @@ export default function AdminUsers() {
               </SelectContent>
             </Select>
             <Select value={orgFilter} onValueChange={setOrgFilter}>
-              <SelectTrigger className="w-[170px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[170px]" aria-label="Filter by organization"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All organizations</SelectItem>
                 {orgs.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[140px]" aria-label="Filter by status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All status</SelectItem>
                 <SelectItem value="active">Active</SelectItem>
@@ -346,7 +351,7 @@ export default function AdminUsers() {
 
           {/* Bulk actions */}
           {selected.size > 0 && (
-            <Card className="p-3 flex items-center gap-3 flex-wrap">
+            <div role="region" aria-label="Bulk actions" className="flex flex-wrap items-center gap-3 border border-border bg-card p-3">
               <span className="text-sm font-medium">{selected.size} selected</span>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => bulk("disable")}>
                 <Ban className="h-4 w-4 mr-1" /> Disable
@@ -357,10 +362,21 @@ export default function AdminUsers() {
               <Button size="sm" variant="outline" disabled={busy} onClick={() => bulk("viewer")}>
                 <UserRound className="h-4 w-4 mr-1" /> Set as Viewer
               </Button>
-            </Card>
+            </div>
           )}
 
-          <Card className="p-0 overflow-hidden">
+          {loading && users.length === 0 ? (
+            <LoadingState rows={4} label="Loading users" />
+          ) : loadFailed && users.length === 0 ? (
+            <ErrorState title="Could not load users" description="Check your connection and try again." onRetry={load} />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={<UserRound className="h-8 w-8" aria-hidden />}
+              title={users.length === 0 ? "No users yet" : "No users match"}
+              description={users.length === 0 ? "Accounts appear here as people sign up." : "Try a different search or clear a filter."}
+            />
+          ) : (
+            <div className="overflow-hidden border border-border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -369,19 +385,15 @@ export default function AdminUsers() {
                   </TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Organization</TableHead>
+                  <TableHead className="hidden md:table-cell">Organization</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Last Active</TableHead>
+                  <TableHead className="hidden lg:table-cell">Last Active</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loading ? (
-                  <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Loading users…</TableCell></TableRow>
-                ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">No users match.</TableCell></TableRow>
-                ) : (
+                {(
                   filtered.map((u) => {
                     const role = platformRole(u);
                     const meta = ROLE_META[role];
@@ -392,25 +404,25 @@ export default function AdminUsers() {
                           <Checkbox
                             checked={selected.has(u.id)}
                             onCheckedChange={() => toggleOne(u.id)}
-                            aria-label="Select row"
+                            aria-label={`Select ${u.email ?? "user"}`}
                           />
                         </TableCell>
                         <TableCell className="font-medium">{u.name ?? "—"}</TableCell>
                         <TableCell className="text-sm">{u.email ?? "—"}{isSelf && <span className="text-xs text-muted-foreground"> (you)</span>}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{primaryOrg(u)}</TableCell>
-                        <TableCell><Badge className={meta.cls}>{meta.label}</Badge></TableCell>
+                        <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{primaryOrg(u)}</TableCell>
+                        <TableCell><StatusChip tone={meta.tone}>{meta.label}</StatusChip></TableCell>
                         <TableCell>
                           {u.disabled
-                            ? <Badge variant="outline" className="text-destructive border-destructive/40">Disabled</Badge>
-                            : <Badge variant="outline" className="text-emerald-600 border-emerald-500/40">Active</Badge>}
+                            ? <StatusChip className="border-destructive/50 text-destructive">Disabled</StatusChip>
+                            : <StatusChip tone="success">Active</StatusChip>}
                         </TableCell>
-                        <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
+                        <TableCell className="hidden whitespace-nowrap text-sm text-muted-foreground lg:table-cell">
                           {u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleDateString() : "Never"}
                         </TableCell>
                         <TableCell className="text-right">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8" disabled={busy}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" disabled={busy} aria-label={`Actions for ${u.email ?? "user"}`}>
                                 <MoreVertical className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
@@ -454,7 +466,8 @@ export default function AdminUsers() {
                 )}
               </TableBody>
             </Table>
-          </Card>
+            </div>
+          )}
         </>
       )}
 
@@ -467,9 +480,9 @@ export default function AdminUsers() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Platform role</Label>
+              <Label htmlFor="role-select">Platform role</Label>
               <Select value={roleValue} onValueChange={(v) => setRoleValue(v as PlatformRole)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="role-select"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="super_admin">Super Admin</SelectItem>
                   <SelectItem value="org_admin">Organization Admin</SelectItem>
@@ -480,9 +493,9 @@ export default function AdminUsers() {
             </div>
             {(roleValue === "org_admin" || roleValue === "staff") && (
               <div>
-                <Label>Organization</Label>
+                <Label htmlFor="role-org">Organization</Label>
                 <Select value={roleOrg} onValueChange={setRoleOrg}>
-                  <SelectTrigger><SelectValue placeholder="Select organization" /></SelectTrigger>
+                  <SelectTrigger id="role-org"><SelectValue placeholder="Select organization" /></SelectTrigger>
                   <SelectContent>
                     {orgs.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
                   </SelectContent>
@@ -497,7 +510,7 @@ export default function AdminUsers() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRoleTarget(null)}>Cancel</Button>
-            <Button onClick={submitRole} disabled={busy} className="shadow-court">Save role</Button>
+            <Button onClick={submitRole} disabled={busy}>Save role</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -511,18 +524,18 @@ export default function AdminUsers() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Organization</Label>
+              <Label htmlFor="assign-org">Organization</Label>
               <Select value={assignOrg} onValueChange={setAssignOrg}>
-                <SelectTrigger><SelectValue placeholder="Select organization" /></SelectTrigger>
+                <SelectTrigger id="assign-org"><SelectValue placeholder="Select organization" /></SelectTrigger>
                 <SelectContent>
                   {orgs.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label>Membership role</Label>
+              <Label htmlFor="assign-role">Membership role</Label>
               <Select value={assignRole} onValueChange={setAssignRole}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="assign-role"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="organizer">Organizer</SelectItem>
                   <SelectItem value="staff">Staff</SelectItem>
@@ -536,7 +549,7 @@ export default function AdminUsers() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOrgTarget(null)}>Cancel</Button>
-            <Button onClick={submitAssign} disabled={busy} className="shadow-court">Assign</Button>
+            <Button onClick={submitAssign} disabled={busy}>Assign</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -551,7 +564,7 @@ export default function AdminUsers() {
           {profileTarget && (
             <div className="space-y-3 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Role</span>
-                <Badge className={ROLE_META[platformRole(profileTarget)].cls}>{ROLE_META[platformRole(profileTarget)].label}</Badge>
+                <StatusChip tone={ROLE_META[platformRole(profileTarget)].tone}>{ROLE_META[platformRole(profileTarget)].label}</StatusChip>
               </div>
               <div className="flex justify-between"><span className="text-muted-foreground">Status</span>
                 <span>{profileTarget.disabled ? "Disabled" : "Active"}</span>
@@ -571,7 +584,7 @@ export default function AdminUsers() {
                     {profileTarget.memberships.map((m) => (
                       <li key={m.organization_id} className="flex items-center justify-between">
                         <span>{m.organization_name}</span>
-                        <Badge variant="secondary" className="capitalize text-[10px]">{m.role}</Badge>
+                        <StatusChip className="capitalize">{m.role}</StatusChip>
                       </li>
                     ))}
                   </ul>

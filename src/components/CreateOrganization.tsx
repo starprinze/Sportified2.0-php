@@ -1,14 +1,16 @@
 import { useState } from "react";
+import { Building2 } from "lucide-react";
+import { toast } from "sonner";
 import { createOrganization } from "@/api/organizations";
 import { useAuth } from "@/hooks/useAuth";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
-import { Building2, Sparkles } from "lucide-react";
 
+const STEPS = ["Create organization", "Create an event", "Add teams", "Generate fixtures", "Start a match"];
+
+/** First-run onboarding for a signed-in user who does not manage an organization yet. */
 export default function CreateOrganization({ onCreated }: { onCreated?: () => void }) {
   const { user, refreshRole } = useAuth();
   const [name, setName] = useState("");
@@ -28,34 +30,35 @@ export default function CreateOrganization({ onCreated }: { onCreated?: () => vo
       toast.success("Organization created");
       await refreshRole();
       onCreated?.();
-    } catch (err: any) {
-      toast.error(err.message ?? "Could not create organization");
+    } catch (err) {
+      toast.error((err as Error).message || "Could not create organization");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="container max-w-xl py-12">
-      <Card className="p-8 shadow-card">
-        <div className="flex items-center gap-3 mb-2">
-          <span className="grid place-items-center h-11 w-11 rounded-lg bg-gradient-court text-primary-foreground shadow-court">
-            <Building2 className="h-6 w-6" />
+    <div className="container max-w-xl py-8 sm:py-12">
+      <section aria-labelledby="create-org" className="border border-border bg-card p-6 sm:p-8">
+        <div className="mb-5 flex items-start gap-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center bg-primary text-primary-foreground">
+            <Building2 className="h-6 w-6" aria-hidden />
           </span>
           <div>
-            <h1 className="text-2xl font-display font-bold">Create your organization</h1>
-            <p className="text-sm text-muted-foreground">
-              Your organization owns its own events, teams, and leaderboards.
+            <h1 id="create-org" className="font-headline text-3xl sm:text-4xl">Create your organization</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your organization owns its own events, teams, fixtures and leaderboards.
             </p>
           </div>
         </div>
 
-        <ol className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 my-5">
-          <li className="flex items-center gap-1"><Sparkles className="h-3 w-3 text-primary" /> 1. Create org</li>
-          <li>→ 2. Create event</li>
-          <li>→ 3. Add teams</li>
-          <li>→ 4. Generate fixtures</li>
-          <li>→ 5. Start match</li>
+        <ol className="mb-6 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2" aria-label="What happens next">
+          {STEPS.map((s, i) => (
+            <li key={s} className="flex items-center gap-2">
+              <span className="font-score grid h-6 w-6 shrink-0 place-items-center border border-border text-xs" aria-hidden>{i + 1}</span>
+              <span className={i === 0 ? "text-foreground" : ""}>{s}</span>
+            </li>
+          ))}
         </ol>
 
         <form onSubmit={handleCreate} className="space-y-4">
@@ -63,10 +66,11 @@ export default function CreateOrganization({ onCreated }: { onCreated?: () => vo
             <Label htmlFor="org-name">Organization name</Label>
             <Input
               id="org-name"
-              placeholder="e.g. Engineering Sports Council"
+              placeholder="e.g. Delta Sports Club"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
+              autoComplete="organization"
             />
           </div>
           <div>
@@ -79,11 +83,11 @@ export default function CreateOrganization({ onCreated }: { onCreated?: () => vo
               rows={3}
             />
           </div>
-          <Button type="submit" disabled={saving} className="w-full shadow-court">
+          <Button type="submit" disabled={saving} className="w-full">
             {saving ? "Creating…" : "Create organization"}
           </Button>
         </form>
-      </Card>
+      </section>
     </div>
   );
 }

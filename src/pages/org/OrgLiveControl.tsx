@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listScopedEvents } from "@/api/events";
 import { completeMatch, fetchLiveControlMatches, updateMatchScore } from "@/api/matches";
 import { setMatchStatus } from "@/api/matchActions";
 import { subscribeToChanges } from "@/api/realtime";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { EmptyState, ErrorState, LiveBadge, LoadingState, PageHeader, ScorePlate, StatusChip } from "@/components/system";
 import {
   Select,
   SelectContent,
@@ -50,34 +50,65 @@ interface LiveMatch {
   team_b: TeamRef | null;
 }
 
+type Phase = "loading" | "ready" | "error";
+type EventOpt = { id: string; name: string; sport?: string | null };
+
 export default function OrgLiveControl() {
   const { isSuperAdmin, managedOrgId, loading } = useAuth();
-  const [events, setEvents] = useState<{ id: string; name: string; sport?: string | null }[]>([]);
+  const [events, setEvents] = useState<EventOpt[]>([]);
+  const [eventsPhase, setEventsPhase] = useState<Phase>("loading");
   const [eventId, setEventId] = useState("");
   const [matches, setMatches] = useState<LiveMatch[]>([]);
+  const [matchesPhase, setMatchesPhase] = useState<Phase>("ready");
   const [fetching, setFetching] = useState(false);
   const [active, setActive] = useState<LiveMatch | null>(null);
   const [scoreA, setScoreA] = useState("");
   const [scoreB, setScoreB] = useState("");
   const [saving, setSaving] = useState(false);
+  const loadedFor = useRef("");
   // Live video config per match (organizer view: includes hidden streams).
   const [streamsByMatch, setStreamsByMatch] = useState<Record<string, LiveStream>>({});
 
+  const hasScope = isSuperAdmin || !!managedOrgId;
+
+  const loadEvents = useCallback(async () => {
+    setEventsPhase("loading");
+    try {
+      const list = await listScopedEvents<EventOpt>({
+        organizationId: !isSuperAdmin ? managedOrgId : null,
+        newestFirst: true,
+        includeSport: true,
+      });
+      setEvents(list);
+      if (list.length) setEventId((curr) => curr || list[0].id);
+      setEventsPhase("ready");
+    } catch {
+      setEventsPhase("error");
+    }
+  }, [isSuperAdmin, managedOrgId]);
+
   useEffect(() => {
     if (loading) return;
-    if (!isSuperAdmin && !managedOrgId) return;
-    listScopedEvents<{ id: string; name: string; sport?: string }>({ organizationId: !isSuperAdmin ? managedOrgId : null, newestFirst: true, includeSport: true })
-      .catch(() => [] as { id: string; name: string; sport?: string }[])
-      .then((list) => {
-        setEvents(list);
-        if (list.length) setEventId(list[0].id);
-      });
-  }, [isSuperAdmin, managedOrgId, loading]);
+    if (!hasScope) {
+      setEventsPhase("ready");
+      return;
+    }
+    void loadEvents();
+  }, [loading, hasScope, loadEvents]);
 
   const load = useCallback(async () => {
     if (!eventId) return;
     setFetching(true);
-    setMatches(await fetchLiveControlMatches<LiveMatch>(eventId).catch(() => []));
+    if (loadedFor.current !== eventId) setMatchesPhase("loading");
+    try {
+      setMatches(await fetchLiveControlMatches<LiveMatch>(eventId));
+      loadedFor.current = eventId;
+      setMatchesPhase("ready");
+    } catch {
+      // A failed refresh keeps the board as it was; only a failed first load is an error.
+      if (loadedFor.current === eventId) toast.error("Could not refresh matches");
+      else setMatchesPhase("error");
+    }
     try {
       const list = await fetchManagedStreamsForEvent(eventId);
       setStreamsByMatch(Object.fromEntries(list.map((x) => [x.match_id, x])));
@@ -88,7 +119,7 @@ export default function OrgLiveControl() {
   }, [eventId]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   useEffect(() => {
@@ -114,7 +145,7 @@ export default function OrgLiveControl() {
       toast.error((err as Error).message);
     }
     setSaving(false);
-    load();
+    void load();
   };
 
   const saveScore = async () => {
@@ -140,7 +171,7 @@ export default function OrgLiveControl() {
     try {
       await updateMatchScore(active.id, payload);
       toast.success("Score updated");
-      load();
+      void load();
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -157,7 +188,7 @@ export default function OrgLiveControl() {
     } catch (err) {
       toast.error((err as Error).message);
     }
-    load();
+    void load();
   };
 
   const live = matches.filter((m) => statusMeta(m.status).tone === "live");
@@ -168,97 +199,92 @@ export default function OrgLiveControl() {
     (m) => m.status === "completed" || statusMeta(m.status).tone === "warn",
   );
 
-  return (
-    <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-display font-bold flex items-center gap-2">
-            <Radio className="h-5 w-5 text-destructive" /> Live Control
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Set matches live, update scores, finish matches.
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={fetching}>
-          <RefreshCw className={cn("h-4 w-4 mr-1", fetching && "animate-spin")} /> Refresh
+  const header = (
+    <PageHeader
+      title="Live control"
+      description="Set matches live, update scores and finish matches."
+      actions={
+        <Button variant="outline" size="sm" onClick={load} disabled={fetching || !eventId} className="gap-1.5">
+          <RefreshCw className={cn("h-4 w-4", fetching && "animate-spin motion-reduce:animate-none")} aria-hidden /> Refresh
         </Button>
+      }
+    />
+  );
+
+  if (loading || eventsPhase === "loading") {
+    return <div className="max-w-5xl">{header}<LoadingState rows={3} label="Loading live control" /></div>;
+  }
+  if (eventsPhase === "error") {
+    return <div className="max-w-5xl">{header}<ErrorState title="Could not load events" description="Check your connection and try again." onRetry={loadEvents} /></div>;
+  }
+  if (!hasScope) {
+    return <div className="max-w-5xl">{header}<EmptyState icon={<Radio className="h-8 w-8" aria-hidden />} title="No organization yet" description="Create an organization from your dashboard to run live matches." /></div>;
+  }
+  if (events.length === 0) {
+    return <div className="max-w-5xl">{header}<EmptyState icon={<Radio className="h-8 w-8" aria-hidden />} title="Create an event first" description="Live control works on the matches of an event." /></div>;
+  }
+
+  const rowProps = { onOpen: openMatch, onFinish: finishMatch, onStatus: setStatus, saving };
+
+  return (
+    <div className="max-w-5xl space-y-6">
+      {header}
+
+      <div className="max-w-xs">
+        <Label htmlFor="lc-event">Event</Label>
+        <Select value={eventId} onValueChange={setEventId}>
+          <SelectTrigger id="lc-event">
+            <SelectValue placeholder="Select event…" />
+          </SelectTrigger>
+          <SelectContent>
+            {events.map((e) => (
+              <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
-      <Select value={eventId} onValueChange={setEventId}>
-        <SelectTrigger className="w-full max-w-xs">
-          <SelectValue placeholder="Select event…" />
-        </SelectTrigger>
-        <SelectContent>
-          {events.map((e) => (
-            <SelectItem key={e.id} value={e.id}>
-              {e.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {matchesPhase === "loading" ? (
+        <LoadingState rows={3} label="Loading matches" />
+      ) : matchesPhase === "error" ? (
+        <ErrorState title="Could not load matches" description="Check your connection and try again." onRetry={load} />
+      ) : matches.length === 0 ? (
+        <EmptyState icon={<Radio className="h-8 w-8" aria-hidden />} title="No matches yet" description="Generate fixtures for this event first." />
+      ) : (
+        <>
+          {live.length > 0 && (
+            <section aria-labelledby="lc-live" className="space-y-3">
+              <h2 id="lc-live" className="font-headline flex items-center gap-3 text-2xl sm:text-3xl">
+                Live now <LiveBadge label={`${live.length} in play`} />
+              </h2>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {live.map((m) => <MatchRow key={m.id} match={m} stream={streamsByMatch[m.id]} {...rowProps} />)}
+              </div>
+            </section>
+          )}
 
-      {live.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-destructive flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" /> Live now ({live.length})
-          </h2>
-          {live.map((m) => (
-            <MatchRow
-              key={m.id}
-              match={m}
-              onOpen={openMatch}
-              onFinish={finishMatch}
-              onStatus={setStatus}
-              saving={saving}
-              stream={streamsByMatch[m.id]}
-            />
-          ))}
-        </section>
-      )}
+          {ready.length > 0 && (
+            <section aria-labelledby="lc-ready" className="space-y-3">
+              <h2 id="lc-ready" className="font-headline text-2xl sm:text-3xl">
+                Ready to start <span className="font-score text-muted-foreground">({ready.length})</span>
+              </h2>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {ready.map((m) => <MatchRow key={m.id} match={m} stream={streamsByMatch[m.id]} {...rowProps} />)}
+              </div>
+            </section>
+          )}
 
-      {ready.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Ready to start ({ready.length})
-          </h2>
-          {ready.map((m) => (
-            <MatchRow
-              key={m.id}
-              match={m}
-              onOpen={openMatch}
-              onFinish={finishMatch}
-              onStatus={setStatus}
-              saving={saving}
-              stream={streamsByMatch[m.id]}
-            />
-          ))}
-        </section>
-      )}
-
-      {finished.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Finished ({finished.length})
-          </h2>
-          {finished.map((m) => (
-            <MatchRow
-              key={m.id}
-              match={m}
-              onOpen={openMatch}
-              onFinish={finishMatch}
-              onStatus={setStatus}
-              saving={saving}
-              stream={streamsByMatch[m.id]}
-            />
-          ))}
-        </section>
-      )}
-
-      {!fetching && matches.length === 0 && (
-        <Card className="p-12 text-center">
-          <Radio className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-          <p className="text-muted-foreground">No matches yet. Generate fixtures first.</p>
-        </Card>
+          {finished.length > 0 && (
+            <section aria-labelledby="lc-done" className="space-y-3">
+              <h2 id="lc-done" className="font-headline text-2xl sm:text-3xl">
+                Finished <span className="font-score text-muted-foreground">({finished.length})</span>
+              </h2>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {finished.map((m) => <MatchRow key={m.id} match={m} stream={streamsByMatch[m.id]} {...rowProps} />)}
+              </div>
+            </section>
+          )}
+        </>
       )}
 
       <Dialog open={!!active} onOpenChange={(o) => !o && setActive(null)}>
@@ -271,57 +297,62 @@ export default function OrgLiveControl() {
           <div className="space-y-4">
             <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
               <div>
-                <Label className="text-xs">{active?.team_a?.name}</Label>
+                <Label htmlFor="lc-score-a" className="text-xs">{active?.team_a?.name}</Label>
                 <Input
+                  id="lc-score-a"
                   type="number"
                   min="0"
+                  inputMode="numeric"
                   value={scoreA}
                   onChange={(e) => setScoreA(e.target.value)}
-                  className="text-center text-xl font-bold h-12"
+                  className="font-score h-12 text-center text-xl"
                 />
               </div>
-              <div className="text-muted-foreground font-bold pb-3">—</div>
+              <div className="pb-3 font-bold text-muted-foreground" aria-hidden>–</div>
               <div>
-                <Label className="text-xs">{active?.team_b?.name}</Label>
+                <Label htmlFor="lc-score-b" className="text-xs">{active?.team_b?.name}</Label>
                 <Input
+                  id="lc-score-b"
                   type="number"
                   min="0"
+                  inputMode="numeric"
                   value={scoreB}
                   onChange={(e) => setScoreB(e.target.value)}
-                  className="text-center text-xl font-bold h-12"
+                  className="font-score h-12 text-center text-xl"
                 />
               </div>
             </div>
-            <Button onClick={saveScore} disabled={saving} className="w-full shadow-court">
+            <Button onClick={saveScore} disabled={saving} className="w-full">
               {saving ? "Saving…" : "Update score"}
             </Button>
             <div className="flex flex-wrap gap-2">
               {active?.status !== "live" && (
-                <Button size="sm" variant="outline" onClick={() => active && setStatus(active, "live")}>
-                  <Play className="h-3.5 w-3.5 mr-1" /> Set live
+                <Button size="sm" variant="outline" onClick={() => active && setStatus(active, "live")} className="gap-1">
+                  <Play className="h-3.5 w-3.5" aria-hidden /> Set live
                 </Button>
               )}
               {active?.status === "live" && (
-                <Button size="sm" variant="outline" onClick={() => active && finishMatch(active)}>
-                  <Square className="h-3.5 w-3.5 mr-1" /> Finish
+                <Button size="sm" variant="outline" onClick={() => active && finishMatch(active)} className="gap-1">
+                  <Square className="h-3.5 w-3.5" aria-hidden /> Finish
                 </Button>
               )}
               {active?.status === "completed" && (
-                <Button size="sm" variant="outline" onClick={() => active && setStatus(active, "live")}>
-                  <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reopen
+                <Button size="sm" variant="outline" onClick={() => active && setStatus(active, "live")} className="gap-1">
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reopen
                 </Button>
               )}
             </div>
             {active && statusMeta(active.status).playable && (
               <div className="border-t border-border pt-3">
-                <Label className="text-xs mb-2 block">Match phase</Label>
+                <p className="mb-2 text-xs font-medium">Match phase</p>
                 <div className="flex flex-wrap gap-1.5">
                   {LIVE_PHASES.map((s) => (
                     <Button
                       key={s}
                       size="sm"
                       variant={active.status === s ? "default" : "outline"}
-                      className="h-7 text-xs"
+                      className="h-8 text-xs"
+                      aria-pressed={active.status === s}
                       disabled={saving}
                       onClick={() => active && setStatus(active, s)}
                     >
@@ -333,14 +364,14 @@ export default function OrgLiveControl() {
             )}
             {active && (
               <div className="border-t border-border pt-3">
-                <Label className="text-xs mb-2 block">Administrative outcome</Label>
+                <p className="mb-2 text-xs font-medium">Administrative outcome</p>
                 <div className="flex flex-wrap gap-1.5">
                   {ADMIN_OUTCOMES.map((s) => (
                     <Button
                       key={s}
                       size="sm"
                       variant="outline"
-                      className="h-7 text-xs"
+                      className="h-8 text-xs"
                       disabled={saving}
                       onClick={() => active && setStatus(active, s)}
                     >
@@ -368,7 +399,7 @@ export default function OrgLiveControl() {
             )}
             {active && (
               <div>
-                <h3 className="text-sm font-semibold mb-2">Timeline</h3>
+                <h3 className="mb-2 text-sm font-semibold">Timeline</h3>
                 <MatchTimeline matchId={active.id} isAdmin sport={events.find((e) => e.id === eventId)?.sport} />
               </div>
             )}
@@ -396,77 +427,45 @@ function MatchRow({
 }) {
   const isLive = match.status === "live";
   const isDone = match.status === "completed";
+  const teamA = match.team_a?.name ?? "TBD";
+  const teamB = match.team_b?.name ?? "TBD";
   return (
-    <Card
-      className={cn(
-        "p-4 shadow-card relative overflow-hidden",
-        isLive && "ring-1 ring-destructive/40"
-      )}
-    >
-      {isLive && (
-        <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-destructive to-transparent animate-pulse" />
-      )}
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-          Round {match.round} · #{match.match_number}
-        </span>
-        <span
-          className={cn(
-            "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border",
-            isLive
-              ? "bg-destructive/15 text-destructive border-destructive/30"
-              : isDone
-                ? "bg-green-500/15 text-green-600 border-green-500/30"
-                : "bg-muted text-muted-foreground border-transparent"
-          )}
-        >
-          {isLive ? "● LIVE" : match.status}
-        </span>
-      </div>
-      {stream && (
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mb-2" data-testid="row-stream-status">
-          <Video className="h-3 w-3" /> Video: {STREAM_STATUS_LABEL[stream.status]}
-          {!stream.is_enabled && " · hidden"}
+    <ScorePlate
+      live={isLive}
+      upcoming={!isLive && !isDone}
+      teamA={teamA}
+      teamB={teamB}
+      scoreA={match.score_a}
+      scoreB={match.score_b}
+      meta={`Round ${match.round} · #${match.match_number}`}
+      footer={
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {!isLive && <StatusChip tone={isDone ? "success" : "neutral"} className="capitalize">{match.status}</StatusChip>}
+            {stream && (
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground" data-testid="row-stream-status">
+                <Video className="h-3 w-3" aria-hidden /> Video: {STREAM_STATUS_LABEL[stream.status]}
+                {!stream.is_enabled && " · hidden"}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" className="h-9 text-xs" onClick={() => onOpen(match)} aria-label={`${isLive ? "Update score" : isDone ? "View or reopen" : "Manage"}: ${teamA} vs ${teamB}`}>
+              {isLive ? "Update score" : isDone ? "View/reopen" : "Manage"}
+            </Button>
+            {!isLive && !isDone && match.team_a && match.team_b && (
+              <Button size="sm" className="h-9 gap-1 text-xs" onClick={() => onStatus(match, "live")} disabled={saving} aria-label={`Go live: ${teamA} vs ${teamB}`}>
+                <Play className="h-3 w-3" aria-hidden /> Go live
+              </Button>
+            )}
+            {isLive && (
+              <Button size="sm" variant="outline" className="h-9 gap-1 text-xs" onClick={() => onFinish(match)} disabled={saving} aria-label={`Finish: ${teamA} vs ${teamB}`}>
+                <Square className="h-3 w-3" aria-hidden /> Finish
+              </Button>
+            )}
+          </div>
         </div>
-      )}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 mb-3">
-        <div className="font-semibold text-sm truncate">{match.team_a?.name ?? "TBD"}</div>
-        <div className="font-bold text-xl tabular-nums px-2">
-          {isLive || isDone ? `${match.score_a ?? 0} – ${match.score_b ?? 0}` : "vs"}
-        </div>
-        <div className="font-semibold text-sm truncate text-right">{match.team_b?.name ?? "TBD"}</div>
-      </div>
-      <div className="flex items-center gap-1.5 flex-wrap border-t border-border pt-3">
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8 text-xs"
-          onClick={() => onOpen(match)}
-        >
-          {isLive ? "Update score" : isDone ? "View/reopen" : "Manage"}
-        </Button>
-        {!isLive && !isDone && match.team_a && match.team_b && (
-          <Button
-            size="sm"
-            className="h-8 text-xs bg-green-500/15 text-green-600 border border-green-500/40 hover:bg-green-500/25"
-            onClick={() => onStatus(match, "live")}
-            disabled={saving}
-          >
-            <Play className="h-3 w-3 mr-1" /> Go live
-          </Button>
-        )}
-        {isLive && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs"
-            onClick={() => onFinish(match)}
-            disabled={saving}
-          >
-            <Square className="h-3 w-3 mr-1" /> Finish
-          </Button>
-        )}
-      </div>
-    </Card>
+      }
+    />
   );
 }

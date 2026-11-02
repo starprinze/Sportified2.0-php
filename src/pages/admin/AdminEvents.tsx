@@ -1,18 +1,17 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { Trophy, Plus, Pencil, Trash2, Archive, ArchiveRestore } from "lucide-react";
 import { createEvent, deleteEvent, listManagedEvents, setEventStatus, updateEvent } from "@/api/events";
 import { useAuth } from "@/hooks/useAuth";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
 import { listSportProfiles } from "@/lib/sports";
 import { toast } from "sonner";
+import { EmptyState, ErrorState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
 } from "@/components/ui/dialog";
@@ -89,26 +88,35 @@ const emptyEvent: { name: string; sport: string; start_date: string; end_date: s
 export default function AdminEvents() {
   const { isSuperAdmin, managedOrgId } = useAuth();
   const [events, setEvents] = useState<Event[]>([]);
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Event | null>(null);
   const [form, setForm] = useState(emptyEvent);
+  const [saving, setSaving] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     // Organizers only see events that belong to their organization.
     if (!isSuperAdmin && !managedOrgId) {
       setEvents([]);
+      setPhase("ready");
       return;
     }
-    setEvents(await listManagedEvents<Event>(!isSuperAdmin ? managedOrgId : null).catch(() => []));
-  };
+    try {
+      setEvents(await listManagedEvents<Event>(!isSuperAdmin ? managedOrgId : null));
+      setPhase("ready");
+    } catch {
+      setPhase("error");
+    }
+  }, [isSuperAdmin, managedOrgId]);
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuperAdmin, managedOrgId]);
+    setPhase("loading");
+    void load();
+  }, [load]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
       if (editing) {
         await updateEvent(editing.id, form);
@@ -121,9 +129,11 @@ export default function AdminEvents() {
       setOpen(false);
       setEditing(null);
       setForm(emptyEvent);
-      load();
-    } catch (err: any) {
-      toast.error(err.message);
+      void load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -131,7 +141,7 @@ export default function AdminEvents() {
     try {
       await deleteEvent(id);
       toast.success("Event permanently deleted");
-      load();
+      void load();
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -142,7 +152,7 @@ export default function AdminEvents() {
     try {
       await setEventStatus(ev.id, next);
       toast.success(next === "archived" ? "Event archived" : "Event restored");
-      load();
+      void load();
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -168,128 +178,124 @@ export default function AdminEvents() {
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-display font-bold">Events</h1>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={openCreate} className="shadow-court">
-              <Plus className="h-4 w-4 mr-1" /> New event
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{editing ? "Edit event" : "Create event"}</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSave} className="space-y-4">
-              <div>
-                <Label>Name</Label>
-                <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              </div>
-              <div>
-                <Label>Sport</Label>
-                <Select value={form.sport} onValueChange={(v) => setForm({ ...form, sport: v })}>
-                  <SelectTrigger><SelectValue placeholder="Select a sport" /></SelectTrigger>
-                  <SelectContent>
-                    {listSportProfiles().map((p) => (
-                      <SelectItem key={p.id} value={p.name}>
-                        {p.icon} {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+    <div className="max-w-5xl">
+      <PageHeader
+        title="Events"
+        description={isSuperAdmin ? "Every tournament on the platform." : "Your organization's tournaments."}
+        actions={
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={openCreate} className="gap-1.5">
+                <Plus className="h-4 w-4" aria-hidden /> New event
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{editing ? "Edit event" : "Create event"}</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleSave} className="space-y-4">
                 <div>
-                  <Label>Start date</Label>
-                  <Input
-                    type="date"
-                    required
-                    value={form.start_date}
-                    onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-                  />
+                  <Label htmlFor="ev-name">Name</Label>
+                  <Input id="ev-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                 </div>
                 <div>
-                  <Label>End date</Label>
-                  <Input
-                    type="date"
-                    required
-                    value={form.end_date}
-                    onChange={(e) => setForm({ ...form, end_date: e.target.value })}
-                  />
+                  <Label htmlFor="ev-sport">Sport</Label>
+                  <Select value={form.sport} onValueChange={(v) => setForm({ ...form, sport: v })}>
+                    <SelectTrigger id="ev-sport"><SelectValue placeholder="Select a sport" /></SelectTrigger>
+                    <SelectContent>
+                      {listSportProfiles().map((p) => (
+                        <SelectItem key={p.id} value={p.name}>
+                          {p.icon} {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </div>
-              <div>
-                <Label>Status</Label>
-                <Select value={form.status} onValueChange={(v: any) => setForm({ ...form, status: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="upcoming">Upcoming</SelectItem>
-                    <SelectItem value="ongoing">Ongoing</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                    <SelectItem value="archived">Archived</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Tournament format</Label>
-                <Select value={form.format} onValueChange={(v: FixtureFormat) => setForm({ ...form, format: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(FORMAT_LABELS) as FixtureFormat[]).map((k) => (
-                      <SelectItem key={k} value={k}>{FORMAT_LABELS[k]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <DialogFooter>
-                <Button type="submit" className="shadow-court">{editing ? "Save changes" : "Create"}</Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="ev-start">Start date</Label>
+                    <Input id="ev-start" type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label htmlFor="ev-end">End date</Label>
+                    <Input id="ev-end" type="date" required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="ev-status">Status</Label>
+                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as Event["status"] })}>
+                    <SelectTrigger id="ev-status"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="upcoming">Upcoming</SelectItem>
+                      <SelectItem value="ongoing">Ongoing</SelectItem>
+                      <SelectItem value="completed">Completed</SelectItem>
+                      <SelectItem value="archived">Archived</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="ev-format">Tournament format</Label>
+                  <Select value={form.format} onValueChange={(v) => setForm({ ...form, format: v as FixtureFormat })}>
+                    <SelectTrigger id="ev-format"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(FORMAT_LABELS) as FixtureFormat[]).map((k) => (
+                        <SelectItem key={k} value={k}>{FORMAT_LABELS[k]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <DialogFooter>
+                  <Button type="submit" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Create event"}</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        }
+      />
 
-      {events.length === 0 ? (
-        <Card className="p-12 text-center">
-          <Trophy className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-          <p className="text-muted-foreground">No events yet. Create your first one.</p>
-        </Card>
+      {phase === "loading" ? (
+        <LoadingState rows={3} label="Loading events" />
+      ) : phase === "error" ? (
+        <ErrorState title="Could not load events" description="Check your connection and try again." onRetry={() => { setPhase("loading"); void load(); }} />
+      ) : events.length === 0 ? (
+        <EmptyState
+          icon={<Trophy className="h-8 w-8" aria-hidden />}
+          title="No events yet"
+          description="Create your first tournament to start adding teams and fixtures."
+          action={{ label: "New event", onClick: openCreate }}
+        />
       ) : (
-        <div className="grid gap-3">
+        <ul className="divide-y divide-border border border-border bg-card">
           {events.map((ev) => (
-            <Card key={ev.id} className="p-4 flex items-center justify-between gap-4 shadow-card">
+            <li key={ev.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                  <h3 className="font-display font-semibold truncate">{ev.name}</h3>
-                  <Badge variant="outline" className="text-xs">{ev.status}</Badge>
-                  <Badge variant="secondary" className="text-xs">{FORMAT_LABELS[ev.format ?? "single_elim"]}</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-base font-bold">{ev.name}</h2>
+                  <StatusChip className="capitalize">{ev.status}</StatusChip>
+                  <StatusChip>{FORMAT_LABELS[ev.format ?? "single_elim"]}</StatusChip>
                 </div>
-                <p className="text-sm text-muted-foreground truncate">
-                  {ev.sport} · {new Date(ev.start_date).toLocaleDateString()} → {new Date(ev.end_date).toLocaleDateString()}
+                <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                  {ev.sport} · {new Date(ev.start_date).toLocaleDateString()} to {new Date(ev.end_date).toLocaleDateString()}
                 </p>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex shrink-0 items-center gap-1">
                 <Button asChild variant="ghost" size="sm"><Link to={`/events/${ev.id}`}>View</Link></Button>
-                <Button variant="ghost" size="icon" onClick={() => openEdit(ev)} title="Edit">
+                <Button variant="ghost" size="icon" onClick={() => openEdit(ev)} aria-label={`Edit ${ev.name}`} title="Edit">
                   <Pencil className="h-4 w-4" />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={() => handleArchive(ev)}
+                  aria-label={`${ev.status === "archived" ? "Restore" : "Archive"} ${ev.name}`}
                   title={ev.status === "archived" ? "Restore event" : "Archive event"}
                 >
-                  {ev.status === "archived" ? (
-                    <ArchiveRestore className="h-4 w-4" />
-                  ) : (
-                    <Archive className="h-4 w-4" />
-                  )}
+                  {ev.status === "archived" ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
                 </Button>
                 {isSuperAdmin && (
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
-                      <Button variant="ghost" size="icon" title="Delete permanently">
+                      <Button variant="ghost" size="icon" aria-label={`Delete ${ev.name} permanently`} title="Delete permanently">
                         <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
                     </AlertDialogTrigger>
@@ -299,7 +305,7 @@ export default function AdminEvents() {
                         <AlertDialogDescription asChild>
                           <div className="space-y-2 text-left">
                             <p>Deleting this event will remove:</p>
-                            <ul className="list-disc pl-5 space-y-0.5">
+                            <ul className="list-disc space-y-0.5 pl-5">
                               <li>matches</li>
                               <li>predictions</li>
                               <li>leaderboard records</li>
@@ -324,9 +330,9 @@ export default function AdminEvents() {
                   </AlertDialog>
                 )}
               </div>
-            </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
