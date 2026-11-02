@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { listEventsForReports } from "@/api/events";
 import { downloadExportedFile, exportEventFile } from "@/api/exports";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Download, FileText } from "lucide-react";
+import { EmptyState, PageHeader, StatusChip } from "@/components/system";
 
 interface EventRow {
   id: string;
@@ -53,36 +52,37 @@ export default function SuperAdminReports() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <header className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-display font-bold">Reports</h1>
-          <p className="text-sm text-muted-foreground">Export platform data for any tournament.</p>
-        </div>
-        <Button onClick={exportAll} variant="outline" disabled={events.length === 0}>
-          <Download className="h-4 w-4 mr-2" /> Export all events (CSV)
-        </Button>
-      </header>
+    <div className="max-w-5xl">
+      <PageHeader
+        kicker="Super Admin"
+        title="Reports"
+        description="Export platform data for any tournament."
+        actions={
+          <Button onClick={exportAll} variant="outline" disabled={events.length === 0} className="gap-2">
+            <Download className="h-4 w-4" aria-hidden /> Export all events (CSV)
+          </Button>
+        }
+      />
 
-      <Card className="divide-y divide-border p-0">
-        {events.length === 0 ? (
-          <p className="text-sm text-muted-foreground p-6 text-center">No events to report on yet.</p>
-        ) : (
-          events.map((e) => (
-            <div key={e.id} className="flex items-center gap-3 p-4">
-              <FileText className="h-4 w-4 text-primary shrink-0" />
+      {events.length === 0 ? (
+        <EmptyState icon={<FileText className="h-8 w-8" aria-hidden />} title="No events to report on" description="Events appear here once organizations create them." />
+      ) : (
+        <ul className="divide-y divide-border border border-border bg-card">
+          {events.map((e) => (
+            <li key={e.id} className="flex items-center gap-3 px-4 py-3">
+              <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0 flex-1">
-                <div className="font-medium truncate">{e.name}</div>
+                <div className="truncate font-medium">{e.name}</div>
                 <div className="text-xs text-muted-foreground">{e.sport} · {new Date(e.start_date).toLocaleDateString()}</div>
               </div>
-              <Badge variant="secondary" className="capitalize hidden sm:inline-flex">{e.status}</Badge>
-              <Button size="sm" variant="outline" disabled={busyId === e.id} onClick={() => exportEvent(e.id)}>
-                <Download className="h-4 w-4 mr-1.5" /> {busyId === e.id ? "…" : "Export"}
+              <StatusChip className="hidden capitalize sm:inline-flex">{e.status}</StatusChip>
+              <Button size="sm" variant="outline" disabled={busyId === e.id} onClick={() => exportEvent(e.id)} className="gap-1.5">
+                <Download className="h-4 w-4" aria-hidden /> {busyId === e.id ? "Exporting…" : "Export"}
               </Button>
-            </div>
-          ))
-        )}
-      </Card>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -3,9 +3,8 @@ import { Link } from "react-router-dom";
 import { listScopedEvents } from "@/api/events";
 import { countMediaByEvent } from "@/api/analytics";
 import { useAuth } from "@/hooks/useAuth";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Image as ImageIcon, ArrowRight } from "lucide-react";
+import { EmptyState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 
 interface EventMedia {
   id: string;
@@ -31,34 +30,32 @@ export default function OrgGallery() {
     void load();
   }, [managedOrgId, isSuperAdmin]);
 
-  if (loading) return <div className="py-20 text-center text-muted-foreground text-sm">Loading…</div>;
+  if (loading) return <LoadingState rows={2} label="Loading gallery" />;
 
   return (
     <div className="max-w-4xl space-y-6">
-      <header>
-        <h1 className="text-2xl font-display font-bold">Gallery</h1>
-        <p className="text-sm text-muted-foreground">Media for each of your events. Open an event to upload and manage photos.</p>
-      </header>
+      <PageHeader title="Gallery" description="Media for each of your events. Open an event to upload and manage photos." />
 
       {events.length === 0 ? (
-        <Card className="p-10 text-center text-muted-foreground">No events yet.</Card>
+        <EmptyState icon={<ImageIcon className="h-8 w-8" aria-hidden />} title="No events yet" description="Create an event first, then add photos to it." />
       ) : (
-        <div className="grid sm:grid-cols-2 gap-3">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {events.map((e) => (
-            <Card key={e.id} className="p-4 shadow-card hover:shadow-court transition-shadow">
-              <Link to={`/events/${e.id}`} className="flex items-center gap-3">
-                <span className="grid place-items-center h-10 w-10 rounded-lg bg-accent text-primary shrink-0">
-                  <ImageIcon className="h-5 w-5" />
-                </span>
+            <li key={e.id}>
+              <Link
+                to={`/events/${e.id}`}
+                className="group flex items-center gap-3 border border-border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ImageIcon className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium truncate">{e.name}</span>
-                  <Badge variant="secondary" className="mt-0.5">{e.photos} media</Badge>
+                  <span className="block truncate font-medium">{e.name}</span>
+                  <StatusChip className="mt-1"><span className="font-score">{e.photos}</span> media</StatusChip>
                 </span>
-                <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden />
               </Link>
-            </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchPlatformAnalytics } from "@/api/analytics";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { PageHeader, StatusChip } from "@/components/system";
 
 interface OrgBreakdown {
   id: string;
@@ -60,28 +59,25 @@ export default function SuperAdminAnalytics() {
   const maxSport = Math.max(1, ...sports.map((s) => s.count));
 
   return (
-    <div className="space-y-8 max-w-5xl">
-      <header>
-        <h1 className="text-2xl font-display font-bold">Analytics</h1>
-        <p className="text-sm text-muted-foreground">Platform-wide engagement and tournament distribution.</p>
-      </header>
+    <div className="max-w-5xl space-y-8">
+      <PageHeader kicker="Super Admin" title="Analytics" description="Platform-wide engagement and tournament distribution." />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           { label: "Total predictions", value: predTotal },
-          { label: "Upcoming", value: statusTally.upcoming ?? 0 },
-          { label: "Ongoing", value: statusTally.ongoing ?? 0 },
-          { label: "Completed", value: statusTally.completed ?? 0 },
+          { label: "Upcoming events", value: statusTally.upcoming ?? 0 },
+          { label: "Ongoing events", value: statusTally.ongoing ?? 0 },
+          { label: "Completed events", value: statusTally.completed ?? 0 },
         ].map((s) => (
-          <Card key={s.label} className="p-4 shadow-card">
-            <div className="text-2xl font-display font-bold">{s.value}</div>
-            <div className="text-xs text-muted-foreground">{s.label}</div>
-          </Card>
+          <div key={s.label} className="border border-border bg-card p-4">
+            <div className="text-sm text-muted-foreground">{s.label}</div>
+            <div className="font-score mt-2 text-3xl">{s.value}</div>
+          </div>
         ))}
-      </div>
+      </section>
 
-      <Card className="p-5">
-        <h2 className="font-display font-semibold mb-4">Events per organization</h2>
+      <section aria-labelledby="by-org" className="border border-border bg-card p-5">
+        <h2 id="by-org" className="font-headline mb-4 text-2xl">Events per organization</h2>
         {orgRows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No organizations yet.</p>
         ) : (
@@ -89,38 +85,35 @@ export default function SuperAdminAnalytics() {
             {orgRows.map((o) => (
               <li key={o.id} className="space-y-1">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium truncate">{o.name}</span>
-                  <span className="text-muted-foreground">{o.events}</span>
+                  <span className="truncate font-medium">{o.name}</span>
+                  <span className="font-score text-muted-foreground">{o.events}</span>
                 </div>
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${(o.events / maxOrg) * 100}%` }} />
+                <div className="h-2 overflow-hidden bg-muted" role="presentation">
+                  <div className="h-full bg-primary" style={{ width: `${(o.events / maxOrg) * 100}%` }} />
                 </div>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </section>
 
-      <Card className="p-5">
-        <h2 className="font-display font-semibold mb-4">Popular sports</h2>
+      <section aria-labelledby="sports" className="border border-border bg-card p-5">
+        <h2 id="sports" className="font-headline mb-4 text-2xl">Popular sports</h2>
         {sports.length === 0 ? (
           <p className="text-sm text-muted-foreground">No events yet.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {sports.map((s) => (
-              <Badge key={s.sport} variant="secondary" className="text-sm">
-                {s.sport}
-                <span className="ml-1.5 text-muted-foreground">
-                  {Math.round((s.count / maxSport) * 100) === 100 ? "★ " : ""}{s.count}
-                </span>
-              </Badge>
+              <StatusChip key={s.sport} className="capitalize">
+                {s.sport} <span className="font-score">{s.count}</span>
+              </StatusChip>
             ))}
           </div>
         )}
-      </Card>
+      </section>
 
-      <Card className="p-5">
-        <h2 className="font-display font-semibold mb-4">Notifications by type</h2>
+      <section aria-labelledby="notif-types" className="border border-border bg-card p-5">
+        <h2 id="notif-types" className="font-headline mb-4 text-2xl">Notifications by type</h2>
         {Object.keys(notifTally).length === 0 ? (
           <p className="text-sm text-muted-foreground">No notifications yet.</p>
         ) : (
@@ -128,14 +121,13 @@ export default function SuperAdminAnalytics() {
             {Object.entries(notifTally)
               .sort((a, b) => b[1] - a[1])
               .map(([type, count]) => (
-                <Badge key={type} variant="secondary" className="text-sm capitalize">
-                  {type.replace(/_/g, " ")}
-                  <span className="ml-1.5 text-muted-foreground">{count}</span>
-                </Badge>
+                <StatusChip key={type} className="capitalize">
+                  {type.replace(/_/g, " ")} <span className="font-score">{count}</span>
+                </StatusChip>
               ))}
           </div>
         )}
-      </Card>
+      </section>
     </div>
   );
 }

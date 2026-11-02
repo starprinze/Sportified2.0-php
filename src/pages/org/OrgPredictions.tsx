@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { listScopedEvents } from "@/api/events";
 import { fetchPredictionActivity } from "@/api/analytics";
 import { useAuth } from "@/hooks/useAuth";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Target } from "lucide-react";
+import { EmptyState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 
 interface MatchRow {
   id: string;
@@ -58,40 +57,40 @@ export default function OrgPredictions() {
     void load();
   }, [managedOrgId, isSuperAdmin]);
 
-  if (loading) return <div className="py-20 text-center text-muted-foreground text-sm">Loading…</div>;
+  if (loading) return <LoadingState rows={4} label="Loading predictions" />;
 
   return (
     <div className="max-w-4xl space-y-6">
-      <header className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-display font-bold">Predictions</h1>
-          <p className="text-sm text-muted-foreground">Fan engagement across your matches.</p>
-        </div>
-        <Card className="px-4 py-2 flex items-center gap-2">
-          <Target className="h-4 w-4 text-primary" />
-          <span className="font-display font-bold text-lg">{total}</span>
-          <span className="text-xs text-muted-foreground">total predictions</span>
-        </Card>
-      </header>
+      <PageHeader
+        title="Predictions"
+        description="Fan engagement across your matches."
+        actions={
+          <div className="flex items-center gap-2 border border-border bg-card px-4 py-2">
+            <Target className="h-4 w-4 text-muted-foreground" aria-hidden />
+            <span className="font-score text-xl">{total}</span>
+            <span className="text-xs text-muted-foreground">total predictions</span>
+          </div>
+        }
+      />
 
       {rows.length === 0 ? (
-        <Card className="p-10 text-center text-muted-foreground">No matches with predictions yet.</Card>
+        <EmptyState icon={<Target className="h-8 w-8" aria-hidden />} title="No predictions yet" description="Matches with predictions appear here, most popular first." />
       ) : (
-        <Card className="divide-y divide-border p-0">
+        <ul className="divide-y divide-border border border-border bg-card">
           {rows.map((m) => (
-            <div key={m.id} className="flex items-center gap-3 p-4">
+            <li key={m.id} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <div className="font-medium truncate">{m.event_name}</div>
+                <div className="truncate font-medium">{m.event_name}</div>
                 <div className="text-xs text-muted-foreground">Round {m.round} · Match {m.match_number}</div>
               </div>
-              <Badge variant="secondary" className="capitalize hidden sm:inline-flex">{m.status}</Badge>
+              <StatusChip className="hidden capitalize sm:inline-flex">{m.status}</StatusChip>
               <div className="text-right">
-                <div className="font-display font-bold">{m.predictions}</div>
-                <div className="text-[11px] text-muted-foreground">predictions</div>
+                <div className="font-score text-lg">{m.predictions}</div>
+                <div className="text-xs text-muted-foreground">predictions</div>
               </div>
-            </div>
+            </li>
           ))}
-        </Card>
+        </ul>
       )}
     </div>
   );

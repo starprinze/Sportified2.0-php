@@ -3,8 +3,6 @@ import { listScopedEvents } from "@/api/events";
 import { fetchEventLeaderboard } from "@/api/predictions";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -15,6 +13,7 @@ import {
 import { RefreshCw, Crown, Award } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { EmptyState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 
 interface Row {
   user_id: string;
@@ -58,75 +57,47 @@ export default function OrgLeaderboard() {
   }, [load]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-display font-bold">Leaderboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Prediction rankings for the selected event.
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={fetching || !eventId}>
-          <RefreshCw className={cn("h-4 w-4 mr-1", fetching && "animate-spin")} /> Refresh
-        </Button>
-      </div>
+    <div className="max-w-3xl space-y-6">
+      <PageHeader
+        title="Leaderboard"
+        description="Prediction rankings for the selected event."
+        actions={
+          <Button variant="outline" size="sm" onClick={load} disabled={fetching || !eventId} className="gap-1">
+            <RefreshCw className={cn("h-4 w-4", fetching && "animate-spin")} aria-hidden /> Refresh
+          </Button>
+        }
+      />
 
       <Select value={eventId} onValueChange={setEventId}>
-        <SelectTrigger className="w-full max-w-xs">
+        <SelectTrigger className="w-full max-w-xs" aria-label="Event">
           <SelectValue placeholder="Select event…" />
         </SelectTrigger>
         <SelectContent>
           {events.map((e) => (
-            <SelectItem key={e.id} value={e.id}>
-              {e.name}
-            </SelectItem>
+            <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
           ))}
         </SelectContent>
       </Select>
 
       {fetching ? (
-        <div className="space-y-2">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-14 rounded-xl bg-muted animate-pulse" />
-          ))}
-        </div>
+        <LoadingState rows={4} label="Loading rankings" />
       ) : rows.length === 0 ? (
-        <Card className="p-12 text-center">
-          <Award className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-          <p className="text-muted-foreground">
-            No points yet. Rankings appear as predictions are scored.
-          </p>
-        </Card>
+        <EmptyState icon={<Award className="h-8 w-8" aria-hidden />} title="No points yet" description="Rankings appear as predictions are scored." />
       ) : (
-        <Card className="divide-y divide-border overflow-hidden">
+        <ol className="divide-y divide-border border border-border bg-card">
           {rows.map((r, i) => (
-            <div
-              key={r.user_id}
-              className={cn("flex items-center gap-4 px-5 py-3", i === 0 && "bg-yellow-500/5")}
-            >
-              <div className="w-6 flex items-center justify-center shrink-0">
-                {i === 0 ? (
-                  <Crown className="h-4 w-4 text-yellow-500" />
-                ) : i === 1 ? (
-                  <span className="text-xs font-bold text-zinc-400">2</span>
-                ) : i === 2 ? (
-                  <span className="text-xs font-bold text-amber-600">3</span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">{i + 1}</span>
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="text-sm font-medium truncate block">{r.username}</span>
-                <span className="text-[11px] text-muted-foreground">
-                  {r.correct_predictions} correct
-                </span>
-              </div>
-              <Badge variant={i < 3 ? "default" : "secondary"} className="font-mono">
-                {r.total_points} pts
-              </Badge>
-            </div>
+            <li key={r.user_id} className={cn("flex items-center gap-4 px-4 py-3", i === 0 && "bg-accent/40")}>
+              <span className="font-score flex w-8 shrink-0 items-center justify-center text-sm text-muted-foreground">
+                {i === 0 ? <Crown className="h-4 w-4 text-primary" aria-label="First place" /> : i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{r.username}</span>
+                <span className="text-xs text-muted-foreground">{r.correct_predictions} correct</span>
+              </span>
+              <StatusChip tone={i < 3 ? "primary" : undefined}><span className="font-score">{r.total_points}</span> pts</StatusChip>
+            </li>
           ))}
-        </Card>
+        </ol>
       )}
     </div>
   );
