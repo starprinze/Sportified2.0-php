@@ -65,3 +65,50 @@ export async function fetchTeamProfile<TTeam extends { id: string } = { id: stri
   }
   return result;
 }
+
+// ---------------------------------------------------------------- management ----
+
+export async function listEventTeams<T = Record<string, unknown>>(eventId: string): Promise<T[]> {
+  const { data, error } = await supabase.from("teams").select("*").eq("event_id", eventId).order("created_at");
+  if (error) throw toApiError(error);
+  return (data as T[] | null) ?? [];
+}
+
+export async function addTeam(input: { eventId: string; name: string; captain: string; department: string }): Promise<void> {
+  const { error } = await supabase
+    .from("teams").insert({ event_id: input.eventId, name: input.name, captain: input.captain, department: input.department });
+  if (error) throw toApiError(error);
+}
+
+export async function removeTeam(id: string): Promise<void> {
+  const { error } = await supabase.from("teams").delete().eq("id", id);
+  if (error) throw toApiError(error);
+}
+
+export interface TeamPatch { name: string; captain: string; department: string; roster: string | null; logo_url: string | null }
+
+export async function updateTeam(id: string, patch: TeamPatch): Promise<void> {
+  const { error } = await supabase.from("teams").update(patch).eq("id", id);
+  if (error) throw toApiError(error);
+}
+
+/** Uploads a team logo and returns its public URL. */
+export async function uploadTeamLogo(teamId: string, file: File): Promise<string> {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
+  const path = `${teamId}/logo-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from("team-logos").upload(path, file, { upsert: true, cacheControl: "3600" });
+  if (error) throw toApiError(error, "Upload failed");
+  return supabase.storage.from("team-logos").getPublicUrl(path).data.publicUrl;
+}
+
+export async function listEventTeamNames<T = { id: string; name: string }>(eventId: string): Promise<T[]> {
+  const { data, error } = await supabase.from("teams").select("id,name").eq("event_id", eventId).order("name");
+  if (error) throw toApiError(error);
+  return (data as T[] | null) ?? [];
+}
+
+export async function listEventTeamIds(eventId: string): Promise<string[]> {
+  const { data, error } = await supabase.from("teams").select("id").eq("event_id", eventId);
+  if (error) throw toApiError(error);
+  return ((data ?? []) as Array<{ id: string }>).map((t) => t.id);
+}

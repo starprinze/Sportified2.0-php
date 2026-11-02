@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { listScopedEvents } from "@/api/events";
+import { fetchEventLeaderboard } from "@/api/predictions";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,32 +32,24 @@ export default function OrgLeaderboard() {
 
   useEffect(() => {
     if (loading) return;
-    let q = supabase
-      .from("events")
-      .select("id,name")
-      .neq("status", "archived")
-      .order("created_at", { ascending: false });
-    if (!isSuperAdmin && managedOrgId) q = q.eq("organization_id", managedOrgId);
-    else if (!isSuperAdmin && !managedOrgId) return;
-    q.then(({ data }) => {
-      const list = data ?? [];
-      setEvents(list);
-      if (list.length && !eventId) setEventId(list[0].id);
-    });
+    if (!isSuperAdmin && !managedOrgId) return;
+    listScopedEvents({ organizationId: !isSuperAdmin ? managedOrgId : null, newestFirst: true })
+      .catch(() => [] as { id: string; name: string }[])
+      .then((list) => {
+        setEvents(list);
+        if (list.length && !eventId) setEventId(list[0].id);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSuperAdmin, managedOrgId, loading]);
 
   const load = useCallback(async () => {
     if (!eventId) return;
     setFetching(true);
-    const { data, error } = await supabase
-      .from("event_leaderboard")
-      .select("user_id,username,total_points,correct_predictions")
-      .eq("event_id", eventId)
-      .order("total_points", { ascending: false })
-      .limit(100);
-    if (error) toast.error(error.message);
-    else setRows((data as Row[]) ?? []);
+    try {
+      setRows((await fetchEventLeaderboard(eventId)) as unknown as Row[]);
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
     setFetching(false);
   }, [eventId]);
 

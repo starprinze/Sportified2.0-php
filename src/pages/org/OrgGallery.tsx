@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { listScopedEvents } from "@/api/events";
+import { countMediaByEvent } from "@/api/analytics";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,21 +21,10 @@ export default function OrgGallery() {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      let q = supabase.from("events").select("id,name").neq("status", "archived");
-      if (!isSuperAdmin && managedOrgId) q = q.eq("organization_id", managedOrgId);
-      const { data: evs } = await q;
-      const list = (evs ?? []) as { id: string; name: string }[];
-
-      const counts: Record<string, number> = {};
-      if (list.length) {
-        const { data: photos } = await supabase
-          .from("event_photos")
-          .select("event_id")
-          .in("event_id", list.map((e) => e.id));
-        (photos ?? []).forEach((p: any) => {
-          counts[p.event_id] = (counts[p.event_id] ?? 0) + 1;
-        });
-      }
+      const list = await listScopedEvents<{ id: string; name: string }>({
+        organizationId: !isSuperAdmin ? managedOrgId : null,
+      }).catch(() => []);
+      const counts = await countMediaByEvent(list.map((e) => e.id)).catch(() => ({} as Record<string, number>));
       setEvents(list.map((e) => ({ id: e.id, name: e.name, photos: counts[e.id] ?? 0 })));
       setLoading(false);
     };

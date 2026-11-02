@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { listScopedEvents } from "@/api/events";
+import { addTeam as createTeam, listEventTeams, removeTeam as deleteTeam, updateTeam, uploadTeamLogo } from "@/api/teams";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,26 +60,18 @@ export default function AdminTeams() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    let query = supabase
-      .from("events")
-      .select("id,name")
-      .order("created_at", { ascending: false });
-    if (!isSuperAdmin && managedOrgId) query = query.eq("organization_id", managedOrgId);
-    query.then(({ data }) => {
-      setEvents((data as Event[]) ?? []);
-      if (data && data.length && !eventId) setEventId(data[0].id);
-    });
+    listScopedEvents<Event>({ organizationId: !isSuperAdmin ? managedOrgId : null, newestFirst: true })
+      .catch(() => [] as Event[])
+      .then((list) => {
+        setEvents(list);
+        if (list.length && !eventId) setEventId(list[0].id);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSuperAdmin, managedOrgId]);
 
   const loadTeams = async () => {
     if (!eventId) return setTeams([]);
-    const { data } = await supabase
-      .from("teams")
-      .select("*")
-      .eq("event_id", eventId)
-      .order("created_at");
-    setTeams((data as Team[]) ?? []);
+    setTeams(await listEventTeams<Team>(eventId).catch(() => []));
   };
 
   useEffect(() => {
@@ -88,10 +81,11 @@ export default function AdminTeams() {
   const addTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eventId) return;
-    const { error } = await supabase
-      .from("teams")
-      .insert({ event_id: eventId, name, captain, department });
-    if (error) return toast.error(error.message);
+    try {
+      await createTeam({ eventId, name, captain, department });
+    } catch (err) {
+      return toast.error((err as Error).message);
+    }
     toast.success("Team added");
     setName("");
     setCaptain("");
@@ -101,11 +95,12 @@ export default function AdminTeams() {
 
   const removeTeam = async (id: string) => {
     if (!confirm("Remove team?")) return;
-    const { error } = await supabase.from("teams").delete().eq("id", id);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await deleteTeam(id);
       toast.success("Removed");
       loadTeams();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   };
 
@@ -130,14 +125,7 @@ export default function AdminTeams() {
     }
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
-      const path = `${editing.id}/logo-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("team-logos")
-        .upload(path, file, { upsert: true, cacheControl: "3600" });
-      if (upErr) throw upErr;
-      const { data } = supabase.storage.from("team-logos").getPublicUrl(path);
-      setEditLogoUrl(data.publicUrl);
+      setEditLogoUrl(await uploadTeamLogo(editing.id, file));
       toast.success("Logo uploaded");
     } catch (e: any) {
       toast.error(e.message ?? "Upload failed");
@@ -155,18 +143,19 @@ export default function AdminTeams() {
       return;
     }
     setSaving(true);
-    const { error } = await supabase
-      .from("teams")
-      .update({
+    try {
+      await updateTeam(editing.id, {
         name: editName.trim().slice(0, 100),
         captain: editCaptain.trim().slice(0, 100),
         department: editDepartment.trim().slice(0, 100),
         roster: editRoster.trim().slice(0, 4000) || null,
         logo_url: editLogoUrl,
-      })
-      .eq("id", editing.id);
+      });
+    } catch (err) {
+      setSaving(false);
+      return toast.error((err as Error).message);
+    }
     setSaving(false);
-    if (error) return toast.error(error.message);
     toast.success("Team updated");
     setEditing(null);
     loadTeams();

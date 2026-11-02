@@ -3,7 +3,6 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
-import { DIRECT_BACKEND_BACKLOG } from "./eslint.data-access-backlog.js";
 
 export default tseslint.config(
   { ignores: ["dist"] },
@@ -33,7 +32,6 @@ export default tseslint.config(
       "src/integrations/**",
       "src/test/**",
       "src/**/*.test.{ts,tsx}",
-      ...DIRECT_BACKEND_BACKLOG,
     ],
     rules: {
       "no-restricted-imports": ["error", {

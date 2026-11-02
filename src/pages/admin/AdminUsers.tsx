@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { callAdminUsers } from "@/api/adminUsers";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -93,10 +93,7 @@ export default function AdminUsers() {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
 
   const call = async (payload: Record<string, unknown>) => {
-    const { data, error } = await supabase.functions.invoke("admin-users", { body: payload });
-    if (error) throw error;
-    if ((data as any)?.error) throw new Error((data as any).error);
-    return data as any;
+    return (await callAdminUsers(payload)) as any;
   };
 
   const load = async () => {

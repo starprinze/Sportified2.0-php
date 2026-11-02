@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { galleryThumbnailUrl as thumbUrl, listEventGallery, removeGalleryItem, uploadGalleryItem } from "@/api/media";
+import { subscribeToChanges } from "@/api/realtime";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -17,22 +18,6 @@ interface PhotoRow {
   cloudinary_public_id: string | null;
   created_at: string;
   media_type?: "image" | "video" | null;
-}
-
-const BUCKET = "event-photos";
-
-function publicUrl(path: string) {
-  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-}
-
-
-// Render a thumbnail via Supabase image transformation if available; fall back to original.
-function thumbUrl(path: string | null, fallback: string) {
-  if (!path) return fallback;
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path, {
-    transform: { width: 400, height: 400, resize: "cover" },
-  });
-  return data.publicUrl ?? fallback;
 }
 
 async function downscaleToBlob(file: File, maxDim = 2000): Promise<Blob> {
@@ -64,35 +49,23 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = async () => {
-    const { data } = await supabase
-      .from("event_photos")
-      .select(
-        "id,event_id,url,thumbnail_url,caption,width,height,cloudinary_public_id,created_at,media_type",
-      )
-      .eq("event_id", eventId)
-      .order("created_at", { ascending: false })
-      .limit(200);
-    setPhotos((data as PhotoRow[]) ?? []);
+    setPhotos(await listEventGallery<PhotoRow>(eventId).catch(() => []));
     setLoading(false);
   };
 
   useEffect(() => {
     load();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const channel = supabase
-      .channel(`event-photos-${eventId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "event_photos", filter: `event_id=eq.${eventId}` },
-        () => {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => load(), 250);
-        },
-      )
-      .subscribe();
+    const unsubscribe = subscribeToChanges(
+      { channel: `event-photos-${eventId}`, table: "event_photos", filter: `event_id=eq.${eventId}` },
+      () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => load(), 250);
+      },
+    );
     return () => {
       if (timer) clearTimeout(timer);
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [eventId]);
 
@@ -106,12 +79,6 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
         const isVideo = file.type.startsWith("video/");
         const blob = isVideo ? file : await downscaleToBlob(file, 2000);
         const ext = (file.name.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
-        const path = `${eventId}/${crypto.randomUUID()}.${ext}`;
-        const { error: upErr } = await supabase.storage
-          .from(BUCKET)
-          .upload(path, blob, { contentType: blob.type || file.type, upsert: false });
-        if (upErr) throw upErr;
-
         // Get dimensions for nicer layout (best effort, images only)
         let width: number | null = null;
         let height: number | null = null;
@@ -123,16 +90,9 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
           } catch { /* ignore */ }
         }
 
-        const { error: insErr } = await supabase.from("event_photos").insert({
-          event_id: eventId,
-          url: publicUrl(path),
-          thumbnail_url: isVideo ? null : path,
-          width,
-          height,
-          cloudinary_public_id: null,
-          media_type: isVideo ? "video" : "image",
-        } as any);
-        if (insErr) throw insErr;
+        await uploadGalleryItem({
+          eventId, file: blob, contentType: blob.type || file.type, extension: ext, isVideo, width, height,
+        });
         ok++;
       } catch (err: any) {
         console.error(err);
@@ -147,16 +107,12 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
 
   const removePhoto = async (p: PhotoRow) => {
     if (!confirm("Remove this photo?")) return;
-    // Best-effort delete from storage if it lives in our bucket
-    if (p.thumbnail_url && !p.thumbnail_url.startsWith("http")) {
-      await supabase.storage.from(BUCKET).remove([p.thumbnail_url]);
-    } else if (p.url?.includes(`/storage/v1/object/public/${BUCKET}/`)) {
-      const path = p.url.split(`/storage/v1/object/public/${BUCKET}/`)[1];
-      if (path) await supabase.storage.from(BUCKET).remove([path]);
+    try {
+      await removeGalleryItem(p);
+      toast.success("Photo removed");
+    } catch (err) {
+      toast.error((err as Error).message);
     }
-    const { error } = await supabase.from("event_photos").delete().eq("id", p.id);
-    if (error) toast.error(error.message);
-    else toast.success("Photo removed");
   };
 
   return (

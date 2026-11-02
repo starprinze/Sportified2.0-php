@@ -20,15 +20,25 @@ Phase 2 swaps the implementation of those functions for the Laravel REST API. Th
 - No authorisation decisions in the UI: the backend decides (RLS now, Laravel policies in Phase 2). `access.ts` only drives what is shown.
 - Every function gets a test in `src/api/*.test.ts`.
 
-## Enforcement and backlog
+## Enforcement
 
-ESLint (`no-restricted-imports`) fails any file outside `src/api` that imports the client. Files not yet migrated are
-listed in `eslint.data-access-backlog.js`. That list may only shrink: migrate a file, then delete its line.
+ESLint (`no-restricted-imports`) fails any file outside `src/api` (and tests) that imports the Supabase client.
+**The migration is complete: no screen, hook, component or library imports the backend client directly.**
+Compatibility shims at `src/lib/{bracket,groups,players,liveStreams}.ts` re-export the engines that now live in `src/api`.
 
-Migrated so far: `useAuth`, `Login`, `ForgotPassword`, `ResetPassword`, `Profile`, `OrgDashboard`, `SuperAdminDashboard`.
+## Modules
+
+`auth`, `access`, `profile`, `dashboards`, `events`, `matches`, `matchActions`, `predictions`, `engagement`,
+`notifications`, `media`, `teams`, `organizations`, `analytics`, `exports`, `adminUsers`, `settings`, `home`, `realtime`,
+plus the client-side engines `fixtures` (brackets, scoring, advancement), `groups` and `streams` (YouTube Live) and `players`.
+
+## Client-side engines (move server-side in Phase 2)
+
+`fixtures.ts` and `groups.ts` still compute brackets, winners and advancement in the browser. The server must own this in
+Phase 2: a client can never be trusted to decide who won. Function signatures stay the same.
 
 ## Phase 2 notes
 
 - Multi-organisation users: `fetchAccess` still returns one organisation (owned first, else earliest membership).
   The API shape will become a list of memberships plus an active-organisation selection.
-- Realtime subscriptions (11 channels) are still direct; they move behind `src/api/realtime.ts` before Reverb.
+- Realtime goes through `src/api/realtime.ts` (`subscribeToChanges`); Phase 3 swaps its body for Laravel Reverb.

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { listScopedEvents } from "@/api/events";
+import { completeMatch, fetchLiveControlMatches, updateMatchScore } from "@/api/matches";
+import { setMatchStatus } from "@/api/matchActions";
+import { subscribeToChanges } from "@/api/realtime";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -62,32 +65,19 @@ export default function OrgLiveControl() {
 
   useEffect(() => {
     if (loading) return;
-    let q = supabase
-      .from("events")
-      .select("id,name,sport")
-      .neq("status", "archived")
-      .order("created_at", { ascending: false });
-    if (!isSuperAdmin && managedOrgId) q = q.eq("organization_id", managedOrgId);
-    else if (!isSuperAdmin && !managedOrgId) return;
-    q.then(({ data }) => {
-      const list = data ?? [];
-      setEvents(list);
-      if (list.length) setEventId(list[0].id);
-    });
+    if (!isSuperAdmin && !managedOrgId) return;
+    listScopedEvents<{ id: string; name: string; sport?: string }>({ organizationId: !isSuperAdmin ? managedOrgId : null, newestFirst: true, includeSport: true })
+      .catch(() => [] as { id: string; name: string; sport?: string }[])
+      .then((list) => {
+        setEvents(list);
+        if (list.length) setEventId(list[0].id);
+      });
   }, [isSuperAdmin, managedOrgId, loading]);
 
   const load = useCallback(async () => {
     if (!eventId) return;
     setFetching(true);
-    const { data } = await supabase
-      .from("matches")
-      .select(
-        "id,round,match_number,status,score_a,score_b,team_a:team_a_id(id,name),team_b:team_b_id(id,name)"
-      )
-      .eq("event_id", eventId)
-      .order("round")
-      .order("match_number");
-    setMatches((data as unknown as LiveMatch[]) ?? []);
+    setMatches(await fetchLiveControlMatches<LiveMatch>(eventId).catch(() => []));
     try {
       const list = await fetchManagedStreamsForEvent(eventId);
       setStreamsByMatch(Object.fromEntries(list.map((x) => [x.match_id, x])));
@@ -103,17 +93,10 @@ export default function OrgLiveControl() {
 
   useEffect(() => {
     if (!eventId) return;
-    const ch = supabase
-      .channel(`live-control-${eventId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "matches", filter: `event_id=eq.${eventId}` },
-        load
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    return subscribeToChanges(
+      { channel: `live-control-${eventId}`, table: "matches", filter: `event_id=eq.${eventId}` },
+      () => void load(),
+    );
   }, [eventId, load]);
 
   const openMatch = (m: LiveMatch) => {
@@ -124,9 +107,12 @@ export default function OrgLiveControl() {
 
   const setStatus = async (m: LiveMatch, status: MatchStatus) => {
     setSaving(true);
-    const { error } = await supabase.from("matches").update({ status }).eq("id", m.id);
-    if (error) toast.error(error.message);
-    else toast.success(`Match ${status}`);
+    try {
+      await setMatchStatus(m.id, status);
+      toast.success(`Match ${status}`);
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
     setSaving(false);
     load();
   };
@@ -151,11 +137,12 @@ export default function OrgLiveControl() {
               : null
           : null;
     }
-    const { error } = await supabase.from("matches").update(payload).eq("id", active.id);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await updateMatchScore(active.id, payload);
       toast.success("Score updated");
       load();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
     setSaving(false);
   };
@@ -164,12 +151,12 @@ export default function OrgLiveControl() {
     const a = m.score_a ?? 0;
     const b = m.score_b ?? 0;
     const winner = a > b ? m.team_a?.id : b > a ? m.team_b?.id : null;
-    const { error } = await supabase
-      .from("matches")
-      .update({ status: "completed", winner_id: winner })
-      .eq("id", m.id);
-    if (error) toast.error(error.message);
-    else toast.success("Match finished");
+    try {
+      await completeMatch(m.id, winner ?? null);
+      toast.success("Match finished");
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
     load();
   };
 

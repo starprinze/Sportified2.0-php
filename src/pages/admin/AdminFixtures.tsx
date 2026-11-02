@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { listFixtureEvents } from "@/api/events";
+import { downloadExportedFile, exportEventFile, generateMatchSummary } from "@/api/exports";
+import { fetchEventMatches, setMatchSummary, setPredictionDeadline } from "@/api/matches";
+import { listEventTeamIds, listEventTeamNames } from "@/api/teams";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,15 +57,12 @@ export default function AdminFixtures() {
   const [savingSummary, setSavingSummary] = useState(false);
 
   useEffect(() => {
-    let query = supabase
-      .from("events")
-      .select("id,name,format,sport")
-      .order("created_at", { ascending: false });
-    if (!isSuperAdmin && managedOrgId) query = query.eq("organization_id", managedOrgId);
-    query.then(({ data }) => {
-      setEvents((data as Event[]) ?? []);
-      if (data && data.length && !eventId) setEventId(data[0].id);
-    });
+    listFixtureEvents<Event>(!isSuperAdmin ? managedOrgId : null)
+      .catch(() => [] as Event[])
+      .then((list) => {
+        setEvents(list);
+        if (list.length && !eventId) setEventId(list[0].id);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSuperAdmin, managedOrgId]);
 
@@ -70,17 +70,12 @@ export default function AdminFixtures() {
 
   const load = async () => {
     if (!eventId) { setMatches([]); setTeams([]); return; }
-    const [{ data }, { data: teamData }] = await Promise.all([
-      supabase
-        .from("matches")
-        .select("*, team_a:team_a_id(id,name,department), team_b:team_b_id(id,name,department), winner:winner_id(id,name)")
-        .eq("event_id", eventId)
-        .order("round")
-        .order("match_number"),
-      supabase.from("teams").select("id,name").eq("event_id", eventId).order("name"),
+    const [data, teamData] = await Promise.all([
+      fetchEventMatches<MatchRow>(eventId).catch(() => [] as MatchRow[]),
+      listEventTeamNames<TeamOpt>(eventId).catch(() => [] as TeamOpt[]),
     ]);
-    setMatches((data as any) ?? []);
-    setTeams((teamData as TeamOpt[]) ?? []);
+    setMatches(data);
+    setTeams(teamData);
   };
 
 
@@ -91,9 +86,9 @@ export default function AdminFixtures() {
     if (matches.length && !confirm("This wipes existing fixtures. Continue?")) return;
     setBusy(true);
     try {
-      const { data: teams } = await supabase.from("teams").select("id").eq("event_id", eventId);
-      if (!teams || teams.length < 2) throw new Error("Register at least 2 teams first");
-      await generateFixtures(eventId, teams.map((t) => t.id), currentEvent.format ?? "single_elim");
+      const teamIds = await listEventTeamIds(eventId).catch(() => [] as string[]);
+      if (teamIds.length < 2) throw new Error("Register at least 2 teams first");
+      await generateFixtures(eventId, teamIds, currentEvent.format ?? "single_elim");
       toast.success("Fixtures generated");
       load();
     } catch (err: any) {
@@ -181,19 +176,7 @@ export default function AdminFixtures() {
     if (!eventId) return;
     setExporting(true);
     try {
-      const { data, error } = await supabase.functions.invoke("export-event", {
-        body: { eventId, format: kind },
-      });
-      if (error) throw error;
-      const { filename, mime, data: b64 } = data as { filename: string; mime: string; data: string };
-      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-      const blob = new Blob([bin], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadExportedFile(await exportEventFile(eventId, kind));
       toast.success(`${kind.toUpperCase()} downloaded`);
     } catch (err: any) {
       toast.error(err.message ?? "Export failed");
@@ -205,12 +188,9 @@ export default function AdminFixtures() {
   const generateSummary = async (m: MatchRow) => {
     setAiBusy(m.id);
     try {
-      const { data, error } = await supabase.functions.invoke("match-summary", {
-        body: { matchId: m.id },
-      });
-      if (error) throw error;
+      const generated = await generateMatchSummary(m.id);
       toast.success("Summary generated");
-      setSummaryView({ ...m, summary: (data as any)?.summary } as any);
+      setSummaryView({ ...m, summary: generated.summary } as any);
       load();
     } catch (err: any) {
       toast.error(err.message ?? "Summary failed");
@@ -441,10 +421,7 @@ export default function AdminFixtures() {
                   if (!summaryView) return;
                   if (!confirm("Clear the saved recap?")) return;
                   setSavingSummary(true);
-                  const { error } = await supabase
-                    .from("matches")
-                    .update({ summary: null })
-                    .eq("id", summaryView.id);
+                  const error = await setMatchSummary(summaryView.id, null).then(() => null, (e: Error) => e);
                   setSavingSummary(false);
                   if (error) return toast.error(error.message);
                   toast.success("Recap cleared");
@@ -461,10 +438,7 @@ export default function AdminFixtures() {
               onClick={async () => {
                 if (!summaryView) return;
                 setSavingSummary(true);
-                const { error } = await supabase
-                  .from("matches")
-                  .update({ summary: summaryDraft.trim() || null })
-                  .eq("id", summaryView.id);
+                const error = await setMatchSummary(summaryView.id, summaryDraft.trim() || null).then(() => null, (e: Error) => e);
                 setSavingSummary(false);
                 if (error) return toast.error(error.message);
                 toast.success("Recap saved");
@@ -497,10 +471,7 @@ function DeadlineRow({ match, onSaved }: { match: MatchRow; onSaved: () => void 
   const save = async () => {
     setSaving(true);
     const iso = value ? new Date(value).toISOString() : null;
-    const { error } = await supabase
-      .from("matches")
-      .update({ prediction_deadline: iso })
-      .eq("id", match.id);
+    const error = await setPredictionDeadline(match.id, iso).then(() => null, (e: Error) => e);
     setSaving(false);
     if (error) toast.error(error.message);
     else {

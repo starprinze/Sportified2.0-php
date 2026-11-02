@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchPlatformAnalytics } from "@/api/analytics";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -23,30 +23,27 @@ export default function SuperAdminAnalytics() {
 
   useEffect(() => {
     const load = async () => {
-      const [{ data: orgs }, { data: events }, predRes, { data: notifs }] = await Promise.all([
-        supabase.from("organizations").select("id,name"),
-        supabase.from("events").select("organization_id,sport,status"),
-        supabase.from("predictions").select("id", { count: "exact", head: true }),
-        supabase.from("notifications").select("type").limit(1000),
-      ]);
-      const evlist = events ?? [];
+      const a = await fetchPlatformAnalytics().catch(() => null);
+      if (!a) return;
+      const orgs = a.organizations;
+      const evlist = a.events;
       const notifCount: Record<string, number> = {};
-      (notifs ?? []).forEach((n: any) => { if (n.type) notifCount[n.type] = (notifCount[n.type] ?? 0) + 1; });
+      a.notificationTypes.forEach((t) => { notifCount[t] = (notifCount[t] ?? 0) + 1; });
       setNotifTally(notifCount);
 
       const evByOrg: Record<string, number> = {};
       const sportTally: Record<string, number> = {};
       const status: Record<string, number> = {};
-      evlist.forEach((e: any) => {
+      evlist.forEach((e) => {
         if (e.organization_id) evByOrg[e.organization_id] = (evByOrg[e.organization_id] ?? 0) + 1;
         if (e.sport) sportTally[e.sport] = (sportTally[e.sport] ?? 0) + 1;
         if (e.status) status[e.status] = (status[e.status] ?? 0) + 1;
       });
 
       setOrgRows(
-        (orgs ?? [])
-          .map((o: any) => ({ id: o.id, name: o.name, events: evByOrg[o.id] ?? 0 }))
-          .sort((a, b) => b.events - a.events),
+        orgs
+          .map((o) => ({ id: o.id, name: o.name, events: evByOrg[o.id] ?? 0 }))
+          .sort((x, y) => y.events - x.events),
       );
       setSports(
         Object.entries(sportTally)
@@ -54,7 +51,7 @@ export default function SuperAdminAnalytics() {
           .sort((a, b) => b.count - a.count),
       );
       setStatusTally(status);
-      setPredTotal(predRes.count ?? 0);
+      setPredTotal(a.predictionCount);
     };
     void load();
   }, []);

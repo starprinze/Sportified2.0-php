@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { listEventsForReports } from "@/api/events";
+import { downloadExportedFile, exportEventFile } from "@/api/exports";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,11 +21,7 @@ export default function SuperAdminReports() {
 
   useEffect(() => {
     const load = async () => {
-      const { data } = await supabase
-        .from("events")
-        .select("id,name,sport,status,start_date")
-        .order("start_date", { ascending: false });
-      setEvents((data as EventRow[]) ?? []);
+      setEvents(await listEventsForReports<EventRow>().catch(() => []));
     };
     void load();
   }, []);
@@ -46,19 +43,7 @@ export default function SuperAdminReports() {
   const exportEvent = async (id: string) => {
     setBusyId(id);
     try {
-      const { data, error } = await supabase.functions.invoke("export-event", {
-        body: { eventId: id, format: "excel" },
-      });
-      if (error) throw error;
-      const { filename, mime, data: b64 } = data as { filename: string; mime: string; data: string };
-      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-      const blob = new Blob([bin], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadExportedFile(await exportEventFile(id, "excel"));
       toast.success("Export ready");
     } catch (e: any) {
       toast.error(e.message ?? "Export failed");

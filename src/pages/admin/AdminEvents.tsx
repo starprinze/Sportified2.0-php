@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { Trophy, Plus, Pencil, Trash2, Archive, ArchiveRestore } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { createEvent, deleteEvent, listManagedEvents, setEventStatus, updateEvent } from "@/api/events";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -94,19 +94,12 @@ export default function AdminEvents() {
   const [form, setForm] = useState(emptyEvent);
 
   const load = async () => {
-    let query = supabase
-      .from("events")
-      .select("*")
-      .order("start_date", { ascending: false });
     // Organizers only see events that belong to their organization.
-    if (!isSuperAdmin && managedOrgId) {
-      query = query.eq("organization_id", managedOrgId);
-    } else if (!isSuperAdmin && !managedOrgId) {
+    if (!isSuperAdmin && !managedOrgId) {
       setEvents([]);
       return;
     }
-    const { data } = await query;
-    setEvents((data as Event[]) ?? []);
+    setEvents(await listManagedEvents<Event>(!isSuperAdmin ? managedOrgId : null).catch(() => []));
   };
 
   useEffect(() => {
@@ -118,14 +111,11 @@ export default function AdminEvents() {
     e.preventDefault();
     try {
       if (editing) {
-        const { error } = await supabase.from("events").update(form).eq("id", editing.id);
-        if (error) throw error;
+        await updateEvent(editing.id, form);
         toast.success("Event updated");
       } else {
         // Stamp the event with the organizer's organization so it stays isolated.
-        const payload = managedOrgId ? { ...form, organization_id: managedOrgId } : form;
-        const { error } = await supabase.from("events").insert(payload);
-        if (error) throw error;
+        await createEvent(form, managedOrgId);
         toast.success("Event created");
       }
       setOpen(false);
@@ -138,21 +128,23 @@ export default function AdminEvents() {
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from("events").delete().eq("id", id);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await deleteEvent(id);
       toast.success("Event permanently deleted");
       load();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   };
 
   const handleArchive = async (ev: Event) => {
     const next = ev.status === "archived" ? "completed" : "archived";
-    const { error } = await supabase.from("events").update({ status: next }).eq("id", ev.id);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await setEventStatus(ev.id, next);
       toast.success(next === "archived" ? "Event archived" : "Event restored");
       load();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   };
 

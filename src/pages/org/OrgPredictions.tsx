@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { listScopedEvents } from "@/api/events";
+import { fetchPredictionActivity } from "@/api/analytics";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -23,11 +24,11 @@ export default function OrgPredictions() {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      let eq = supabase.from("events").select("id,name").neq("status", "archived");
-      if (!isSuperAdmin && managedOrgId) eq = eq.eq("organization_id", managedOrgId);
-      const { data: evs } = await eq;
+      const evs = await listScopedEvents<{ id: string; name: string }>({
+        organizationId: !isSuperAdmin ? managedOrgId : null,
+      }).catch(() => []);
       const eventMap: Record<string, string> = {};
-      (evs ?? []).forEach((e: any) => { eventMap[e.id] = e.name; });
+      evs.forEach((e) => { eventMap[e.id] = e.name; });
       const eventIds = Object.keys(eventMap);
 
       if (!eventIds.length) {
@@ -37,23 +38,7 @@ export default function OrgPredictions() {
         return;
       }
 
-      const { data: matches } = await supabase
-        .from("matches")
-        .select("id,round,match_number,status,event_id")
-        .in("event_id", eventIds)
-        .order("round", { ascending: true });
-      const matchList = (matches ?? []) as any[];
-
-      const counts: Record<string, number> = {};
-      if (matchList.length) {
-        const { data: preds } = await supabase
-          .from("predictions")
-          .select("match_id")
-          .in("match_id", matchList.map((m) => m.id));
-        (preds ?? []).forEach((p: any) => {
-          counts[p.match_id] = (counts[p.match_id] ?? 0) + 1;
-        });
-      }
+      const { matches: matchList, counts } = await fetchPredictionActivity(eventIds).catch(() => ({ matches: [], counts: {} as Record<string, number> }));
 
       const built = matchList
         .map((m) => ({
