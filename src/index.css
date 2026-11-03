@@ -184,9 +184,19 @@
   .hp-marquee-track:hover {
     animation-play-state: paused;
   }
+  .hp-marquee-viewport {
+    overflow: hidden;
+  }
+  /* Reduced motion: no animation, so let people scroll the ticker themselves and drop the loop copy. */
   @media (prefers-reduced-motion: reduce) {
     .hp-marquee-track {
       animation: none;
+    }
+    .hp-marquee-viewport {
+      overflow-x: auto;
+    }
+    .hp-marquee-dup {
+      display: none;
     }
   }
 }

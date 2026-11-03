@@ -249,17 +249,21 @@ export default function Index() {
 
       {/* ============================================================ LIVE SCOREBOARD TICKER (signature element) */}
       {totalLive > 0 && (
-        <section aria-label="Live scores ticker" className="border-b border-border bg-card overflow-hidden">
+        <section aria-label="Live scores ticker" className="hp-marquee-viewport border-b border-border bg-card">
           <div className="flex whitespace-nowrap">
             <div className="hp-marquee-track flex items-center shrink-0">
               {[...liveMatches, ...liveMatches].map((m, i) => {
                 const ev = events.find((e) => e.id === m.event_id);
                 const { icon } = sportMeta(ev?.sport ?? "");
+                // The second copy only exists to make the loop seamless: hide it from assistive tech and keyboard.
+                const isLoopCopy = i >= liveMatches.length;
                 return (
                   <Link
                     key={`${m.id}-${i}`}
                     to={`/events/${m.event_id}`}
-                    className="flex items-center gap-3 px-6 py-3 border-r border-border/60 hover:bg-muted/40 transition-colors"
+                    aria-hidden={isLoopCopy || undefined}
+                    tabIndex={isLoopCopy ? -1 : undefined}
+                    className={`flex items-center gap-3 px-6 py-3 border-r border-border/60 hover:bg-muted/40 transition-colors${isLoopCopy ? " hp-marquee-dup" : ""}`}
                   >
                     <span className="relative inline-flex h-1.5 w-1.5 shrink-0">
                       <span className="absolute inset-0 rounded-full bg-destructive animate-ping opacity-75" />

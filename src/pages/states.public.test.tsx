@@ -51,6 +51,20 @@ describe("home page: a failed section is reported, never shown as empty", () => 
   });
 });
 
+describe("home page ticker", () => {
+  it("exposes each live match once: the seamless-loop copy is hidden from assistive tech and the keyboard", async () => {
+    const live = { id: "m1", event_id: "e1", match_number: 1, round: 1, status: "live", score_a: 2, score_b: 1, team_a: { name: "Alpha" }, team_b: { name: "Bravo" } };
+    setResolver((q) => ({ data: q.table === "events" ? [ev] : q.table === "matches" && q.filters.some(([c, v]) => c === "status" && v === "live") ? [live] : [] }));
+    mountAt("/", <Index />);
+    const ticker = await screen.findByRole("region", { name: /live scores ticker/i });
+    const all = Array.from(ticker.querySelectorAll("a"));
+    expect(all).toHaveLength(2);
+    expect(all[0].getAttribute("aria-hidden")).toBeNull();
+    expect(all[1].getAttribute("aria-hidden")).toBe("true");
+    expect(all[1].getAttribute("tabindex")).toBe("-1");
+  });
+});
+
 describe("event page: a failed request is not 'event not found'", () => {
   const mount = () => mountAt("/events/e1", <EventBracket />, "/events/:id");
   it("reports a failed load with retry, and recovers", async () => {
