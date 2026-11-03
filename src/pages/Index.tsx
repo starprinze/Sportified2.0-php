@@ -222,7 +222,7 @@ export default function Index() {
             </div>
           </div>
           {liveMatches[0] && (
-            <Link to={`/events/${liveMatches[0].event_id}`} className="hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:block" aria-label="View the live match">
+            <Link to={`/events/${liveMatches[0].event_id}`} className="hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:block">
               <ScorePlate
                 className="bg-background"
                 size="lg"
@@ -340,7 +340,7 @@ export default function Index() {
             />
           </div>
           <Select value={sportFilter} onValueChange={setSportFilter}>
-            <SelectTrigger className="sm:w-48">
+            <SelectTrigger className="sm:w-48" aria-label="Filter by sport">
               <SelectValue placeholder="All sports" />
             </SelectTrigger>
             <SelectContent>
@@ -356,7 +356,7 @@ export default function Index() {
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="sm:w-40">
+            <SelectTrigger className="sm:w-40" aria-label="Filter by status">
               <SelectValue placeholder="All statuses" />
             </SelectTrigger>
             <SelectContent>

@@ -65,8 +65,8 @@ describe("public Layout: one navigation model", () => {
     expect(screen.getByRole("link", { name: /organizer login/i })).toHaveAttribute("href", "/admin/login");
   });
   it("shows the contextual LIVE chip only while matches are live", () => {
-    mount(guest()); expect(screen.queryByRole("link", { name: /live now/i })).toBeNull(); cleanup();
+    mount(guest()); expect(screen.queryByRole("link", { name: /live match/i })).toBeNull(); cleanup();
     live.n = 2; mount(guest());
-    expect(screen.getAllByRole("link", { name: "2 matches live now" })[0]).toHaveAttribute("href", "/live");
+    expect(screen.getAllByRole("link", { name: "2 live matches, view now" })[0]).toHaveAttribute("href", "/live");
   });
 });

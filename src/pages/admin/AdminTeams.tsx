@@ -220,7 +220,7 @@ export default function AdminTeams() {
           </div>
 
           {eventId && (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
               <section aria-labelledby="register" className="h-fit border border-border bg-card p-5">
                 <h2 id="register" className="font-headline mb-4 text-2xl">Register team</h2>
                 <form onSubmit={addTeam} className="space-y-3">

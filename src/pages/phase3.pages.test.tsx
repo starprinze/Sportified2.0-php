@@ -82,10 +82,12 @@ describe("Homepage", () => {
   });
   it("shows the hero score plate only when a match is genuinely live (no placeholder data)", async () => {
     mount(<Index />); await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByRole("link", { name: /view the live match/i })).toBeNull(); cleanup();
+    const heroLink = () => screen.queryAllByTestId("score-plate").map((p) => p.closest("a")).find((a) => a?.getAttribute("href") === "/events/e1");
+    expect(heroLink()).toBeUndefined(); cleanup();
     setResolver((q) => ({ data: q.table === "matches" && q.filters.some(([c, v]) => c === "status" && v === "live") ? [mrow("a", "live")] : q.table === "events" ? [ev] : [] }));
     mount(<Index />);
-    expect(await screen.findByRole("link", { name: /view the live match/i })).toHaveAttribute("href", "/events/e1");
+    await waitFor(() => expect(heroLink()).toBeTruthy()); // the plate's own text is the link's accessible name
+    expect(heroLink()).toHaveAttribute("href", "/events/e1");
   });
   it("uses empty states, not zero-count placeholders, when there is no activity", async () => {
     mount(<Index />); await screen.findByRole("heading", { level: 1 });

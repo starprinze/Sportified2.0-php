@@ -282,7 +282,7 @@ export default function AdminUsers() {
           {audit.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted-foreground">No changes recorded yet.</p>
           ) : (
-            <Table>
+            <Table scrollLabel="Audit log">
               <TableHeader>
                 <TableRow>
                   <TableHead>When</TableHead>
@@ -379,7 +379,7 @@ export default function AdminUsers() {
             />
           ) : (
             <div className="overflow-hidden border border-border bg-card">
-            <Table>
+            <Table scrollLabel="Users">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8">

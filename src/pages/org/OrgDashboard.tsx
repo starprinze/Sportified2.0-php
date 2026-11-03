@@ -98,7 +98,7 @@ export default function OrgDashboard() {
         <StatTile label="Predictions today" value={counts.predictionsToday} icon={Target} to="/organizer/predictions" />
       </section>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-8">
           <section aria-labelledby="up-next">
             <h2 id="up-next" className="font-headline mb-3 text-2xl sm:text-3xl">Up next</h2>

@@ -10,7 +10,8 @@ export function LiveChip({ count }: { count: number }) {
   return (
     <Link
       to="/live"
-      aria-label={`${count} ${count === 1 ? "match" : "matches"} live now`}
+      // Must contain the visible text ("N live") so voice-control users can say what they see.
+      aria-label={`${count} live ${count === 1 ? "match" : "matches"}, view now`}
       className="inline-flex items-center border border-live/50 px-2 py-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <LiveBadge label={`${count} live`} />

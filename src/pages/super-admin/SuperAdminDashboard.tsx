@@ -76,7 +76,7 @@ export default function SuperAdminDashboard() {
         <StatTile label="Storage (estimate)" value={`${storageMb} MB`} icon={HardDrive} to="/super-admin/reports" />
       </Group>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-labelledby="recent">
           <h2 id="recent" className="font-headline mb-3 text-2xl sm:text-3xl">Recent activity</h2>
           <ActivityList items={data.activity} />

@@ -69,9 +69,9 @@ function Composer({ onSent }: { onSent: () => void }) {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <Label>Type</Label>
+          <Label htmlFor="n-type">Type</Label>
           <Select value={type} onValueChange={setType}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger id="n-type"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="announcement">Announcement</SelectItem>
               <SelectItem value="reminder">Reminder</SelectItem>
@@ -79,9 +79,9 @@ function Composer({ onSent }: { onSent: () => void }) {
           </Select>
         </div>
         <div>
-          <Label>Link to event (optional)</Label>
+          <Label htmlFor="n-event">Link to event (optional)</Label>
           <Select value={eventId} onValueChange={setEventId}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger id="n-event"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">No event</SelectItem>
               {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}

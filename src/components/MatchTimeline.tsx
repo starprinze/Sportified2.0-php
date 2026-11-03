@@ -144,7 +144,7 @@ export function MatchTimeline({
         <form onSubmit={add} className="flex items-end gap-2 pt-2 border-t border-border flex-wrap">
           <div className="w-[130px]">
             <Select value={eventType} onValueChange={setEventType}>
-              <SelectTrigger className="h-9">
+              <SelectTrigger className="h-9" aria-label="Event type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -163,6 +163,7 @@ export function MatchTimeline({
           <div className="w-16">
             <Input
               type="number"
+              aria-label="Minute"
               placeholder="min"
               value={minute}
               onChange={(e) => setMinute(e.target.value)}
@@ -170,13 +171,14 @@ export function MatchTimeline({
             />
           </div>
           <Input
+            aria-label="Detail (optional)"
             placeholder="Detail (optional)…"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             className="h-9 flex-1 min-w-[120px]"
           />
-          <Button type="submit" size="sm" disabled={busy}>
-            <Send className="h-3.5 w-3.5" />
+          <Button type="submit" size="sm" disabled={busy} aria-label="Add to timeline">
+            <Send className="h-3.5 w-3.5" aria-hidden />
           </Button>
         </form>
       )}

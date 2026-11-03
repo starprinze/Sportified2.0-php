@@ -7,7 +7,7 @@ import { Wordmark } from "@/components/nav/Wordmark";
  */
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <div className="grid min-h-screen grid-cols-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <FeatureBand className="hidden flex-col justify-between p-12 lg:flex">
         <Wordmark className="text-3xl" />
         <div>

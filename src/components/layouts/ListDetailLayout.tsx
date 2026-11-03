@@ -18,7 +18,7 @@ interface Props {
  */
 export function ListDetailLayout({ list, detail, hasSelection, onBack, listLabel = "List", detailLabel = "Details" }: Props) {
   return (
-    <div className="grid gap-4 md:grid-cols-[320px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_minmax(0,1fr)]">
       <section aria-label={listLabel} className={hasSelection ? "hidden md:block" : "block"}>{list}</section>
       <section aria-label={detailLabel} className={hasSelection ? "block" : "hidden md:block"}>
         {hasSelection && onBack && (
