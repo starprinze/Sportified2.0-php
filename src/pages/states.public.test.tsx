@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
+import { Providers, guest, superAdmin, type AuthState } from "@/test/navHarness";
+import { setResolver, type Query } from "@/test/supabaseMock";
+
+const auth = vi.hoisted(() => ({ value: null as unknown as AuthState }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => auth.value }));
+vi.mock("@/integrations/supabase/client", async () => ({ supabase: (await import("@/test/supabaseMock")).supabase }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+import Index from "./Index";
+import EventBracket from "./EventBracket";
+import { EventGallery } from "@/components/EventGallery";
+
+const ev = { id: "e1", name: "Inter-Faculty Cup", sport: "football", start_date: "2026-11-01", end_date: "2026-11-09", status: "ongoing" };
+const photo = (i: number) => ({ id: `p${i}`, event_id: "e1", url: `https://cdn/${i}.jpg`, thumbnail_url: null, caption: `Photo ${i}`, width: 1, height: 1, cloudinary_public_id: null, created_at: "2026-11-01", media_type: "image" });
+const fails = (q: Query, table: string, status?: string) => q.table === table && (!status || q.filters.some(([c, v]) => c === "status" && v === status));
+const mountAt = (path: string, el: React.ReactElement, route = "*") => render(<Providers path={path}><Routes><Route path={route} element={el} /></Routes></Providers>);
+
+beforeEach(() => { auth.value = guest(); setResolver(() => ({ data: [] })); localStorage.clear(); });
+afterEach(cleanup);
+
+describe("home page: a failed section is reported, never shown as empty", () => {
+  it("says the live matches could not be loaded (not 'nothing is live') and recovers on retry", async () => {
+    setResolver((q) => (fails(q, "matches", "live") ? { data: null, error: { message: "boom" } } : { data: [] }));
+    mountAt("/", <Index />);
+    expect(await screen.findByText(/could not load live now/i)).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull(); // no raw error text
+    setResolver(() => ({ data: [] }));
+    fireEvent.click(screen.getAllByRole("button", { name: /try again/i })[0]);
+    await waitFor(() => expect(screen.queryByText(/could not load live now/i)).toBeNull());
+  });
+  it("says the tournaments could not be loaded", async () => {
+    setResolver((q) => (q.table === "events" ? { data: null, error: { message: "x" } } : { data: [] }));
+    mountAt("/", <Index />);
+    expect(await screen.findByText(/could not load tournaments/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no tournaments yet/i)).toBeNull();
+  });
+  it("shows a page-level notice when a side section (leaderboard) fails", async () => {
+    setResolver((q) => (q.table === "leaderboard" ? { data: null, error: { message: "x" } } : { data: [] }));
+    mountAt("/", <Index />);
+    expect(await screen.findByText(/some information on this page could not be loaded/i)).toBeInTheDocument();
+  });
+  it("shows no error when everything loads", async () => {
+    setResolver((q) => ({ data: q.table === "events" ? [ev] : [] }));
+    mountAt("/", <Index />);
+    expect(await screen.findByText("Inter-Faculty Cup")).toBeInTheDocument();
+    expect(screen.queryByText(/could not load/i)).toBeNull();
+    expect(screen.queryByText(/some information on this page/i)).toBeNull();
+  });
+});
+
+describe("event page: a failed request is not 'event not found'", () => {
+  const mount = () => mountAt("/events/e1", <EventBracket />, "/events/:id");
+  it("reports a failed load with retry, and recovers", async () => {
+    setResolver(() => ({ data: null, error: { message: "network" }, count: 0 }));
+    mount();
+    expect(await screen.findByText(/could not load this event/i)).toBeInTheDocument();
+    expect(screen.queryByText(/event not found/i)).toBeNull();
+    setResolver((q) => ({ data: q.table === "events" ? ev : [], count: 0 }));
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Inter-Faculty Cup" })).toBeInTheDocument();
+  });
+  it("still says 'not found' when the event genuinely does not exist", async () => {
+    setResolver(() => ({ data: null, count: 0 }));
+    mount();
+    expect(await screen.findByText(/event not found/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not load this event/i)).toBeNull();
+  });
+});
+
+describe("EventGallery states", () => {
+  it("shows a loading skeleton first", () => {
+    setResolver(() => new Promise(() => {}) as never);
+    render(<EventGallery eventId="e1" isAdmin={false} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/loading gallery/i);
+  });
+  it("reports a failed first load and recovers on retry", async () => {
+    setResolver(() => ({ data: null, error: { message: "boom" } }));
+    render(<EventGallery eventId="e1" isAdmin={false} />);
+    expect(await screen.findByText(/could not load the gallery/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no media yet/i)).toBeNull();
+    setResolver(() => ({ data: [photo(1), photo(2)] }));
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findAllByRole("img")).toHaveLength(2);
+  });
+  it("is empty only when there is genuinely no media", async () => {
+    render(<EventGallery eventId="e1" isAdmin={false} />);
+    expect(await screen.findByText(/no media yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/check back soon/i)).toBeInTheDocument();
+  });
+  it("only admins get upload and delete controls", async () => {
+    setResolver(() => ({ data: [photo(1)] }));
+    render(<EventGallery eventId="e1" isAdmin={false} />);
+    await screen.findByRole("img");
+    expect(screen.queryByRole("button", { name: /upload media/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /delete this item/i })).toBeNull();
+    cleanup();
+    auth.value = superAdmin();
+    render(<EventGallery eventId="e1" isAdmin />);
+    await screen.findByRole("img");
+    expect(screen.getByRole("button", { name: /upload media/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /delete this item/i })).toBeInTheDocument();
+  });
+  it("gives every photo an accessible name", async () => {
+    setResolver(() => ({ data: [photo(1)] }));
+    render(<EventGallery eventId="e1" isAdmin={false} />);
+    expect(await screen.findByRole("button", { name: "Photo 1" })).toBeInTheDocument();
+  });
+});

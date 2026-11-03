@@ -26,7 +26,7 @@ import { isStreamLive } from "@/lib/liveStreams";
 import { YouTubeLivePlayer } from "@/components/YouTubeLivePlayer";
 import { LiveStreamIdsContext } from "@/lib/streamContext";
 import { toast } from "sonner";
-import { FeatureBand } from "@/components/system";
+import { ErrorState, FeatureBand } from "@/components/system";
 
 const EventGallery = lazyWithRetry(() =>
   import("@/components/EventGallery").then((m) => ({ default: m.EventGallery })),
@@ -64,6 +64,8 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
   const [matches, setMatches] = useState<MatchRow[]>([]);
   const [teamCount, setTeamCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [live, setLive] = useState(false);
   const [openMatch, setOpenMatch] = useState<MatchRow | null>(null);
 
@@ -82,12 +84,14 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
     (async () => {
       let ev: EventInfo | null = null;
       let count = 0;
+      let failed = false;
       try {
         [ev, count] = await Promise.all([getEvent<EventInfo>(id), countEventTeams(id)]);
       } catch {
-        /* falls through to the "event not found" view, as before */
+        failed = true; // a failed request is reported as such, not as "event not found"
       }
       if (cancelled) return;
+      setLoadFailed(failed);
       setEvent(ev);
       setTeamCount(count);
       await loadMatches();
@@ -96,7 +100,7 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
     return () => {
       cancelled = true;
     };
-  }, [id, loadMatches]);
+  }, [id, loadMatches, reloadKey]);
 
   // Realtime: re-fetch matches (with joins) on any change for this event.
   // Debounced so a burst of live score updates triggers a single refetch.
@@ -131,6 +135,17 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
 
   if (loading)
     return <div className="container py-20 text-center text-muted-foreground">Loading bracket…</div>;
+  if (loadFailed) {
+    return (
+      <div className="container py-12">
+        <ErrorState
+          title="Could not load this event"
+          description="Check your connection and try again."
+          onRetry={() => { setLoading(true); setReloadKey((k) => k + 1); }}
+        />
+      </div>
+    );
+  }
   if (!event) return <div className="container py-20 text-center">Event not found.</div>;
 
   const totalRounds = matches.length ? Math.max(...matches.map((m) => m.round)) : 0;
