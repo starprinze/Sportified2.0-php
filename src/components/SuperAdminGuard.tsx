@@ -1,5 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { LoadingState } from "@/components/system";
 
 /**
  * Restricts a route to the platform super administrator only.
@@ -8,7 +9,11 @@ import { useAuth } from "@/hooks/useAuth";
 export default function SuperAdminGuard({ children }: { children: React.ReactNode }) {
   const { user, isSuperAdmin, loading } = useAuth();
   if (loading) {
-    return <div className="container py-20 text-center text-muted-foreground">Loading…</div>;
+    return (
+      <div className="container py-8">
+        <LoadingState rows={3} label="Loading" />
+      </div>
+    );
   }
   if (!user) return <Navigate to="/admin/login" replace />;
   if (!isSuperAdmin) {

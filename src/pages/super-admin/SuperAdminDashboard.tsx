@@ -44,8 +44,18 @@ export default function SuperAdminDashboard() {
     void load();
   }, [load]);
 
-  if (failed) return <ErrorState title="Could not load platform metrics" description="Check your connection and try again." onRetry={load} />;
-  if (!data) return <LoadingState rows={4} label="Loading platform overview" />;
+  if (failed || !data) {
+    return (
+      <div className="max-w-6xl">
+        <PageHeader kicker="Super Admin" title="Platform overview" />
+        {failed ? (
+          <ErrorState title="Could not load platform metrics" description="Check your connection and try again." onRetry={load} />
+        ) : (
+          <LoadingState rows={4} label="Loading platform overview" />
+        )}
+      </div>
+    );
+  }
 
   const storageMb = (data.mediaItems * MB_PER_MEDIA_ITEM).toFixed(1);
 

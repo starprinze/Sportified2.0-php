@@ -1,11 +1,14 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { LoadingState } from "@/components/system";
 
 export default function AdminGuard({ children }: { children: React.ReactNode }) {
   const { user, canManage, loading } = useAuth();
   if (loading) {
     return (
-      <div className="container py-20 text-center text-muted-foreground">Loading…</div>
+      <div className="container py-8">
+        <LoadingState rows={3} label="Loading" />
+      </div>
     );
   }
   if (!user) return <Navigate to="/admin/login" replace />;

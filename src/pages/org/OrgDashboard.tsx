@@ -47,7 +47,14 @@ export default function OrgDashboard() {
     void load();
   }, [load]);
 
-  if (loading || busy) return <LoadingState rows={4} label="Loading your dashboard" />;
+  if (loading || busy) {
+    return (
+      <div className="max-w-6xl">
+        <PageHeader title="Dashboard" />
+        <LoadingState rows={4} label="Loading your dashboard" />
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -75,7 +82,12 @@ export default function OrgDashboard() {
   }
 
   if (failed || !overview) {
-    return <ErrorState title="Could not load your dashboard" description="Check your connection and try again." onRetry={load} />;
+    return (
+      <div className="max-w-6xl">
+        <PageHeader title="Dashboard" />
+        <ErrorState title="Could not load your dashboard" description="Check your connection and try again." onRetry={load} />
+      </div>
+    );
   }
 
   const { org, counts, activity, liveMatches, upcomingMatches } = overview;

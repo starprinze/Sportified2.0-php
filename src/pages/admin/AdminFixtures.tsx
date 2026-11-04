@@ -231,9 +231,17 @@ export default function AdminFixtures() {
   const showStandings =
     currentEvent?.format === "round_robin" || currentEvent?.format === "league";
 
-  if (eventsPhase === "loading") return <LoadingState rows={3} label="Loading events" />;
-  if (eventsPhase === "error") {
-    return <ErrorState title="Could not load events" description="Check your connection and try again." onRetry={loadEvents} />;
+  if (eventsPhase !== "ready") {
+    return (
+      <div className="max-w-6xl">
+        <PageHeader title="Fixtures and scores" description="Generate brackets, edit fixtures and record results." />
+        {eventsPhase === "loading" ? (
+          <LoadingState rows={3} label="Loading events" />
+        ) : (
+          <ErrorState title="Could not load events" description="Check your connection and try again." onRetry={loadEvents} />
+        )}
+      </div>
+    );
   }
 
   return (

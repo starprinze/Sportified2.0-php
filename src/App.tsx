@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import { LoadingState } from "@/components/system";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
@@ -58,7 +59,9 @@ const AdminNotifications = lazyWithRetry(() => import("./pages/admin/AdminNotifi
 const queryClient = new QueryClient();
 
 const PageFallback = () => (
-  <div className="container py-20 text-center text-muted-foreground text-sm">Loading…</div>
+  <div className="container py-8">
+    <LoadingState rows={3} label="Loading page" />
+  </div>
 );
 
 const App = () => (

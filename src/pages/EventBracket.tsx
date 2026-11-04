@@ -138,6 +138,7 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
   if (loadFailed) {
     return (
       <div className="container py-12">
+        <h1 className="sr-only">Event</h1>
         <ErrorState
           title="Could not load this event"
           description="Check your connection and try again."
