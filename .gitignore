@@ -27,3 +27,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# QA harness output and dependencies
+qa/node_modules
+qa/shots
+qa/results-*.json
