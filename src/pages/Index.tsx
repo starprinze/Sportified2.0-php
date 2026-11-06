@@ -136,7 +136,7 @@ export default function Index() {
   // Realtime: only subscribe while there are (or might be) live matches.
   useEffect(() => {
     return subscribeToChanges<MatchRow>(
-      { channel: "home-live-matches", table: "matches", event: "UPDATE" },
+      { kind: "matches", only: "UPDATE" },
       ({ row: m }) => {
         if (!m) return;
         setLiveMatches((curr) => {

@@ -108,7 +108,7 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
     if (!id) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribeToChanges(
-      { channel: `matches-${id}`, table: "matches", filter: `event_id=eq.${id}`, onStatus: setLive },
+      { kind: "matches", eventId: id, onStatus: setLive },
       () => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => loadMatches(), 250);

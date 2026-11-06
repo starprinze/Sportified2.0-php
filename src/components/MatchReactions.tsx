@@ -40,7 +40,7 @@ export function MatchReactions({ matchId }: { matchId: string }) {
   useEffect(() => {
     load();
     return subscribeToChanges(
-      { channel: `reactions-${matchId}`, table: "match_reactions", filter: `match_id=eq.${matchId}` },
+      { kind: "match-reactions", matchId },
       () => load(),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps

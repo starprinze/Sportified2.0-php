@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({
   calls: [] as Call[],
   resolver: (_c: Call): { data?: unknown; error?: unknown; count?: number } => ({ data: [] }),
   rpc: vi.fn(),
-  chan: { onArgs: null as null | unknown[], subscribeArg: undefined as unknown, handler: null as null | ((p: unknown) => void), removed: 0 },
+  chan: { onArgs: null as null | unknown[], subscribeArg: undefined as unknown, handler: null as null | ((p: unknown) => void), removed: 0, names: [] as string[] },
   publicUrl: vi.fn(),
 }));
 
@@ -33,10 +33,10 @@ vi.mock("@/integrations/supabase/client", () => {
     on: (...a: unknown[]) => { h.chan.onArgs = a; h.chan.handler = a[2] as (p: unknown) => void; return channel; },
     subscribe: (cb?: (s: string) => void) => { h.chan.subscribeArg = cb; return channel; },
   };
-  return { supabase: { from, rpc: h.rpc, channel: () => channel, removeChannel: () => { h.chan.removed++; }, storage: { from: () => ({ getPublicUrl: h.publicUrl }) } } };
+  return { supabase: { from, rpc: h.rpc, channel: (name: string) => { h.chan.names.push(name); return channel; }, removeChannel: () => { h.chan.removed++; }, storage: { from: () => ({ getPublicUrl: h.publicUrl }) } } };
 });
 
-import { subscribeToChanges } from "@/api/realtime";
+import { bindingFor, subscribeToChanges, type RealtimeTopic } from "@/api/realtime";
 import { countEventTeams, getEvent, listActiveEvents } from "@/api/events";
 import { fetchEventMatches, listFixtures, listLiveMatchIds, listPublicMatches } from "@/api/matches";
 import { clearPrediction, countPredictionsForMatches, fetchEventLeaderboard, getMyPrediction, savePrediction } from "@/api/predictions";
@@ -51,26 +51,45 @@ const last = () => h.calls[h.calls.length - 1];
 beforeEach(() => {
   h.calls = []; h.resolver = () => ({ data: [] });
   h.rpc.mockReset(); h.publicUrl.mockReset();
-  Object.assign(h.chan, { onArgs: null, subscribeArg: undefined, handler: null, removed: 0 });
+  Object.assign(h.chan, { onArgs: null, subscribeArg: undefined, handler: null, removed: 0, names: [] });
 });
 
 describe("realtime", () => {
   it("subscribes with the exact change config and hands plain rows to the handler", () => {
     const seen: unknown[] = [];
-    subscribeToChanges({ channel: "c1", table: "matches", filter: "event_id=eq.7", event: "UPDATE" }, (c) => seen.push(c));
+    subscribeToChanges({ kind: "matches", eventId: "7", only: "UPDATE" }, (c) => seen.push(c));
     expect(h.chan.onArgs?.slice(0, 2)).toEqual(["postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: "event_id=eq.7" }]);
     h.chan.handler!({ eventType: "UPDATE", new: { id: "m1" }, old: { id: "m1" } });
     h.chan.handler!({ eventType: "DELETE", old: { id: "m2" } });
     expect(seen).toEqual([{ type: "UPDATE", row: { id: "m1" }, old: { id: "m1" } }, { type: "DELETE", row: undefined, old: { id: "m2" } }]);
   });
   it("omits the filter when none is given and defaults to every event", () => {
-    subscribeToChanges({ channel: "c2", table: "notifications" }, () => undefined);
+    subscribeToChanges({ kind: "notifications" }, () => undefined);
     expect(h.chan.onArgs?.[1]).toEqual({ event: "*", schema: "public", table: "notifications" });
     expect(h.chan.subscribeArg).toBeUndefined();
   });
+  it("maps every topic to the table, filter and change type it needs", () => {
+    const cases: Array<[RealtimeTopic, unknown]> = [
+      [{ kind: "matches" }, { table: "matches", event: "*" }],
+      [{ kind: "matches", eventId: "e1" }, { table: "matches", event: "*", filter: "event_id=eq.e1" }],
+      [{ kind: "matches", only: "UPDATE" }, { table: "matches", event: "UPDATE" }],
+      [{ kind: "notifications" }, { table: "notifications", event: "*" }],
+      [{ kind: "event-photos", eventId: "e1" }, { table: "event_photos", event: "*", filter: "event_id=eq.e1" }],
+      [{ kind: "live-streams", eventId: "e1" }, { table: "live_streams", event: "*", filter: "event_id=eq.e1" }],
+      [{ kind: "match-events", matchId: "m1" }, { table: "match_events", event: "*", filter: "match_id=eq.m1" }],
+      [{ kind: "match-reactions", matchId: "m1" }, { table: "match_reactions", event: "*", filter: "match_id=eq.m1" }],
+    ];
+    for (const [topic, expected] of cases) expect(bindingFor(topic)).toEqual(expected);
+  });
+  it("never reuses a channel name, so two subscriptions to the same topic stay independent", () => {
+    subscribeToChanges({ kind: "matches", eventId: "e1" }, () => undefined);
+    subscribeToChanges({ kind: "matches", eventId: "e1" }, () => undefined);
+    expect(h.chan.names).toHaveLength(2);
+    expect(new Set(h.chan.names).size).toBe(2);
+  });
   it("reports connection status and removes the channel on unsubscribe", () => {
     const status: boolean[] = [];
-    const off = subscribeToChanges({ channel: "c3", table: "matches", onStatus: (s) => status.push(s) }, () => undefined);
+    const off = subscribeToChanges({ kind: "matches", onStatus: (s) => status.push(s) }, () => undefined);
     (h.chan.subscribeArg as (s: string) => void)("SUBSCRIBED");
     (h.chan.subscribeArg as (s: string) => void)("CHANNEL_ERROR");
     expect(status).toEqual([true, false]);

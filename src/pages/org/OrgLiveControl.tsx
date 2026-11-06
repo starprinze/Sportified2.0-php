@@ -125,7 +125,7 @@ export default function OrgLiveControl() {
   useEffect(() => {
     if (!eventId) return;
     return subscribeToChanges(
-      { channel: `live-control-${eventId}`, table: "matches", filter: `event_id=eq.${eventId}` },
+      { kind: "matches", eventId },
       () => void load(),
     );
   }, [eventId, load]);

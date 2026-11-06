@@ -67,7 +67,7 @@ export function EventGallery({ eventId, isAdmin }: { eventId: string; isAdmin: b
     void load();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribeToChanges(
-      { channel: `event-photos-${eventId}`, table: "event_photos", filter: `event_id=eq.${eventId}` },
+      { kind: "event-photos", eventId },
       () => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => load(), 250);

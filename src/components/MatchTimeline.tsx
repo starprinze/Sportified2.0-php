@@ -74,7 +74,7 @@ export function MatchTimeline({
   useEffect(() => {
     load();
     return subscribeToChanges(
-      { channel: `match-events-${matchId}`, table: "match_events", filter: `match_id=eq.${matchId}` },
+      { kind: "match-events", matchId },
       () => load(),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps

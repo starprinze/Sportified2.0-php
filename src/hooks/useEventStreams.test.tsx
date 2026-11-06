@@ -59,7 +59,7 @@ describe("useEventStreams", () => {
     await waitFor(() => expect(Object.keys(result.current.streams).sort()).toEqual(["m1", "m2"]));
     expect(result.current.streams.m1.youtube_video_id).toBe(V1);
     expect(result.current.streams.m2.youtube_video_id).toBe(V2);
-    expect(h.state.channels).toEqual(["live-streams-e1"]);
+    expect(h.state.channels).toHaveLength(1); // subscribed once (channel names are generated internally)
     expect(h.state.filter).toMatchObject({ table: "live_streams", filter: "event_id=eq.e1" });
   });
 

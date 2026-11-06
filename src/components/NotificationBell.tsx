@@ -42,7 +42,7 @@ export function NotificationBell() {
   useEffect(() => {
     load();
     return subscribeToChanges(
-      { channel: "notifications-bell", table: "notifications" },
+      { kind: "notifications" },
       () => load(),
     );
   }, []);

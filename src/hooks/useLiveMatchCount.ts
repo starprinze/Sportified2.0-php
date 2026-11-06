@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { listLiveMatchIds } from "@/api/matches";
 import { subscribeToChanges } from "@/api/realtime";
 
@@ -12,7 +12,6 @@ export function useLiveMatchCount(): number {
   // supabase-js returns the SAME channel object for a repeated topic name, and
   // adding callbacks to an already-subscribed channel throws. A unique name per
   // hook instance makes that collision impossible.
-  const channelName = `nav-live-matches-${useId()}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -23,7 +22,7 @@ export function useLiveMatchCount(): number {
       .catch(() => undefined);
 
     const unsubscribe = subscribeToChanges<{ id?: string; status?: string }>(
-      { channel: channelName, table: "matches" },
+      { kind: "matches" },
       ({ type, row, old }) => {
         const r = type === "DELETE" ? old : row;
         if (!r?.id) return;
@@ -42,7 +41,7 @@ export function useLiveMatchCount(): number {
       cancelled = true;
       unsubscribe();
     };
-  }, [channelName]);
+  }, []);
 
   return ids.size;
 }

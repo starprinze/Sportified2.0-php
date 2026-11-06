@@ -1,9 +1,24 @@
 import { supabase } from "@/integrations/supabase/client";
 
-// Live updates. Today this wraps Supabase realtime; Phase 3 swaps it for Laravel Reverb
-// without touching any screen. Handlers receive plain rows, never backend payload objects.
+// Live updates, expressed as TOPICS (what the screen cares about), not as database tables.
+// Today a topic maps to a Supabase realtime subscription. When the Laravel backend arrives a topic maps
+// to a polled endpoint and, in Phase 3, to a Reverb channel, with no change to any screen.
 
 export type ChangeType = "INSERT" | "UPDATE" | "DELETE";
+
+export type RealtimeTopic =
+  /** Matches: every match (omit eventId) or one event's matches. `only` limits to one kind of change. */
+  | { kind: "matches"; eventId?: string; only?: ChangeType }
+  | { kind: "notifications" }
+  | { kind: "event-photos"; eventId: string }
+  | { kind: "live-streams"; eventId: string }
+  | { kind: "match-events"; matchId: string }
+  | { kind: "match-reactions"; matchId: string };
+
+export type SubscribeTarget = RealtimeTopic & {
+  /** Called with true once connected, false if the connection drops. */
+  onStatus?: (connected: boolean) => void;
+};
 
 export interface RealtimeChange<T> {
   type: ChangeType;
@@ -13,33 +28,51 @@ export interface RealtimeChange<T> {
   old: Partial<T> | undefined;
 }
 
-export interface SubscribeOptions {
-  /** Must be unique per live subscription (a repeated name would reuse an already-subscribed channel). */
-  channel: string;
-  table: string;
-  event?: ChangeType | "*";
-  /** Server-side row filter, e.g. `event_id=eq.123`. */
-  filter?: string;
-  /** Called with true once connected, false if the connection drops. */
-  onStatus?: (connected: boolean) => void;
+interface Binding { table: string; filter?: string; event: ChangeType | "*" }
+
+/** How the current (Supabase) backend realises each topic. Exported for tests. */
+export function bindingFor(topic: RealtimeTopic): Binding {
+  switch (topic.kind) {
+    case "matches":
+      return { table: "matches", event: topic.only ?? "*", ...(topic.eventId ? { filter: `event_id=eq.${topic.eventId}` } : {}) };
+    case "notifications":
+      return { table: "notifications", event: "*" };
+    case "event-photos":
+      return { table: "event_photos", event: "*", filter: `event_id=eq.${topic.eventId}` };
+    case "live-streams":
+      return { table: "live_streams", event: "*", filter: `event_id=eq.${topic.eventId}` };
+    case "match-events":
+      return { table: "match_events", event: "*", filter: `match_id=eq.${topic.matchId}` };
+    case "match-reactions":
+      return { table: "match_reactions", event: "*", filter: `match_id=eq.${topic.matchId}` };
+  }
 }
 
-/** Subscribe to row changes. Returns the function that stops the subscription. */
+let sequence = 0;
+
+/** A name that is unique per subscription: a repeated name would reuse an already-subscribed channel. */
+function channelName(topic: RealtimeTopic): string {
+  const scope = "eventId" in topic && topic.eventId ? topic.eventId : "matchId" in topic ? topic.matchId : "all";
+  return `rt:${topic.kind}:${scope}:${++sequence}`;
+}
+
+/** Subscribe to changes on a topic. Returns the function that stops the subscription. */
 export function subscribeToChanges<T = Record<string, unknown>>(
-  opts: SubscribeOptions,
+  target: SubscribeTarget,
   handler: (change: RealtimeChange<T>) => void,
 ): () => void {
-  const config: Record<string, string> = { event: opts.event ?? "*", schema: "public", table: opts.table };
-  if (opts.filter) config.filter = opts.filter;
+  const { onStatus, ...topic } = target;
+  const binding = bindingFor(topic as RealtimeTopic);
+  const config: Record<string, string> = { event: binding.event, schema: "public", table: binding.table };
+  if (binding.filter) config.filter = binding.filter;
 
   const channel = supabase
-    .channel(opts.channel)
+    .channel(channelName(topic as RealtimeTopic))
     .on("postgres_changes" as never, config as never, ((payload: { eventType: ChangeType; new?: T; old?: Partial<T> }) => {
       handler({ type: payload.eventType, row: payload.new ?? undefined, old: payload.old ?? undefined });
     }) as never);
 
-  if (opts.onStatus) {
-    const onStatus = opts.onStatus;
+  if (onStatus) {
     channel.subscribe((status: string) => onStatus(status === "SUBSCRIBED"));
   } else {
     channel.subscribe();

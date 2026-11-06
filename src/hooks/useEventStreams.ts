@@ -45,7 +45,7 @@ export function useEventStreams(eventId: string | undefined) {
   useEffect(() => {
     if (!eventId) return;
     return subscribeToChanges<{ match_id?: string }>(
-      { channel: `live-streams-${eventId}`, table: "live_streams", filter: `event_id=eq.${eventId}` },
+      { kind: "live-streams", eventId },
       ({ type, row, old }) => {
         if (type === "DELETE") {
           const matchId = old?.match_id;

@@ -49,7 +49,7 @@ export default function Matches() {
       });
 
     const unsubscribe = subscribeToChanges<MatchItem>(
-      { channel: "matches-page", table: "matches", event: "UPDATE" },
+      { kind: "matches", only: "UPDATE" },
       ({ row: m }) => {
         if (!m) return;
         setMatches((curr) => curr.map((x) => (x.id === m.id ? { ...x, ...m } : x)));

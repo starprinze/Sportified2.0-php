@@ -114,7 +114,7 @@ export default function AdminNotifications() {
 
   useEffect(() => {
     void load();
-    return subscribeToChanges({ channel: "admin-notifications", table: "notifications" }, () => void load());
+    return subscribeToChanges({ kind: "notifications" }, () => void load());
   }, [load]);
 
   const visible = filter === "unread" ? items.filter((n) => !n.read_at) : items;
