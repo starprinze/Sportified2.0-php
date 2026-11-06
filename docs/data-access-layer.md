@@ -41,4 +41,5 @@ Phase 2: a client can never be trusted to decide who won. Function signatures st
 
 - Multi-organisation users: `fetchAccess` still returns one organisation (owned first, else earliest membership).
   The API shape will become a list of memberships plus an active-organisation selection.
-- Realtime goes through `src/api/realtime.ts` (`subscribeToChanges`); Phase 3 swaps its body for Laravel Reverb.
+- Realtime goes through `src/api/realtime.ts`: `subscribeToChanges` takes a **topic** (`matches`, `notifications`, `event-photos`, `live-streams`, `match-events`, `match-reactions`), never a table. Phase 2 swaps the body for polling and Phase 3 for Laravel Reverb; no screen changes.
+- `src/api/backend.ts` (`backendFor(module)`) and `src/api/http/client.ts` (Sanctum cookie + CSRF, Laravel error shape mapped to `ApiError`) are the Phase 2 switch and transport.

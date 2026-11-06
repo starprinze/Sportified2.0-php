@@ -7,12 +7,15 @@ export class ApiError extends Error {
   readonly code?: string;
   readonly status?: number;
   readonly cause?: unknown;
-  constructor(message: string, opts: { code?: string; status?: number; cause?: unknown } = {}) {
+  /** Per-field validation messages (HTTP 422 from the Laravel backend). */
+  readonly fieldErrors?: Record<string, string[]>;
+  constructor(message: string, opts: { code?: string; status?: number; cause?: unknown; fieldErrors?: Record<string, string[]> } = {}) {
     super(message);
     this.name = "ApiError";
     this.code = opts.code;
     this.status = opts.status;
     this.cause = opts.cause;
+    this.fieldErrors = opts.fieldErrors;
   }
 }
 
