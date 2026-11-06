@@ -16,7 +16,7 @@ in the 12 stages you specified. Four findings shape the whole plan:
 2. **The original Supabase backend is probably not available for comparison.** "Run both backends and compare" is therefore not a
    safe assumption. Parity is proven with contract tests, golden-master tests against the existing TypeScript engines, and by
    re-running the Phase 1 visual/a11y harness against Laravel seeded with the same data. [A, depends on decision 1 below]
-3. **Business rules live in three places that must be reproduced server-side:** about 13 SQL functions/triggers (results, points,
+3. **Business rules live in three places that must be reproduced server-side:** 16 SQL functions and 12 triggers (results, points,
    notifications, access checks), ~1,100 lines of browser-side fixture/bracket/group/standings engines, and 3 edge functions
    (admin users, exports, AI recap). None may be trusted to the client any more.
 4. **This sandbox cannot yet install Laravel** (Packagist is blocked). See section 10; it decides *where* implementation happens.
@@ -33,7 +33,7 @@ working tree clean. A `phase2-start` tag should be created from HEAD on approval
 **Docs read.** `docs/data-access-layer.md` (boundary rules), `docs/phase1-qa-report.md` (what was and was not visually reviewed),
 `qa/README.md` (harness usage). The QA harness is reusable as the end-to-end parity check (section 11).
 
-**The `src/api` boundary.** 25 non-test files, 136 exported functions, 33 test files' worth of coverage around them. ESLint enforces
+**The `src/api` boundary.** 25 non-test files, 136 exported functions; the project has 36 test files. ESLint enforces
 that nothing outside `src/api` (and tests) imports the backend client; the check reports 0 violations.
 
 **Every remaining Supabase dependency.**
@@ -42,20 +42,20 @@ that nothing outside `src/api` (and tests) imports the backend client; the check
 |---|---|---|
 | Client + types | `src/integrations/supabase/{client,types}.ts` (types are imported by nothing) | 2 files |
 | Auth | `api/auth.ts`: getUser, getSession, onAuthStateChange, signInWithPassword, signUp, signOut, resetPasswordForEmail, updateUser; consumed by `useAuth`, `Login`, `ForgotPassword`, `ResetPassword`, `Profile` | 8 calls |
-| Tables / views queried | events, teams, matches, groups, players, predictions, points, notifications, event_photos, live_streams, match_events, match_reactions, organizations, organization_members, profiles, user_roles, app_config, audit_log (via function) + views `leaderboard`, `event_leaderboard` | 20 + 2 |
+| Tables / views queried | events, teams, matches, groups, players, predictions, points, notifications, event_photos, live_streams, match_events, match_reactions, organizations, organization_members, profiles, user_roles, app_config (`audit_log` only through the edge function) + views `leaderboard`, `event_leaderboard` | 17 + 2 |
 | RPC | `can_manage_event`, `admin_exists`, `claim_first_admin` | 3 |
 | Edge functions | `admin-users` (336 lines), `export-event` (486), `match-summary` (149) | 3 |
 | Storage buckets | `event-photos`, `team-logos` | 2 |
-| Realtime | `subscribeToChanges` used at 11 call sites, 13 channel names, tables: matches, notifications, event_photos, live_streams, match_events, match_reactions | 11 |
+| Realtime | `subscribeToChanges` used at 11 call sites (about 10 distinct channels) on: matches, notifications, event_photos, live_streams, match_events, match_reactions | 11 |
 | Build/PWA | `vite.config.ts` (Supabase storage cache rule; `vendor-supabase` chunk), `package.json` (`@supabase/supabase-js`) | 3 |
 | Tests | 12 test files mock the Supabase client (`src/test/supabaseMock.ts`) | 12 |
 | Config/docs | `.env` (untracked, never committed), `.env.example`, `README.md`, `eslint.config.js`, 3 code comments | |
 | Backend source | `supabase/migrations` (23 files), `supabase/functions` (3), `supabase/config.toml` | |
 
-**Behaviour that must be preserved** (all exercised by the Phase 1 tests and QA harness): the 7 route groups and role-aware
+**Behaviour that must be preserved** (all exercised by the Phase 1 tests and QA harness): every existing route and the role-aware
 redirects; light/dark/system themes; every list/filter/state on the screens restyled in Phase 1; prediction rules (below); fixture
 formats (single/double elimination, round robin, league, group + knockout, Swiss, custom); the 10-sport profile registry; match
-lifecycle (17 statuses); live commentary, reactions and YouTube Live embed configuration (frontend built, backend pending);
+lifecycle (13 statuses); live commentary, reactions and YouTube Live embed configuration (frontend built, backend pending);
 Cloudinary gallery; exports (PDF, Excel, CSV, DOCX); Super Admin user/role management with audit log.
 
 **Server-side rules found in SQL that Laravel must reproduce [V]:**
@@ -270,7 +270,7 @@ Tenant-owned tables are marked **T** (carry `organisation_id`).
 | `event_teams` **T** | Entry of a team into an event | event, team, display name snapshot, seed, group, status, captain, roster notes (today's roster text) |
 | `players` **T** | Person identity within an organisation (optional link) | organisation, name, photo |
 | `roster_entries` **T** | A player on an entry's roster (today's `players` rows) | event_team, player?, name, jersey, position, photo, is_captain |
-| `matches` **T** | A fixture and its result | event, stage, group?, bracket, round, number, leg, label, entry_a/entry_b, schedule, venue, `status` (17 values), score_a/score_b, winner_entry, `result`, `result_version`, locked, prediction_deadline, summary, **next_match / loser_next_match links** |
+| `matches` **T** | A fixture and its result | event, stage, group?, bracket, round, number, leg, label, entry_a/entry_b, schedule, venue, `status` (13 values), score_a/score_b, winner_entry, `result`, `result_version`, locked, prediction_deadline, summary, **next_match / loser_next_match links** |
 | `match_periods` **T** | Per-period scores for sets/quarters/halves (extension) | match, period, score_a, score_b |
 | `match_events` **T** | Commentary/timeline | match (real FK), type, minute, body, created_by |
 | `match_reactions` **T** | Anonymous reactions | match, emoji, visitor_key; rate limited |
@@ -362,7 +362,7 @@ are drop-in. Until Reverb, topics poll their resource endpoint (visibility-aware
 | Auth, sessions, password reset | Sanctum SPA auth, Laravel password broker | 2 | feature tests; login/reset flows in harness |
 | `user_roles`, `has_role`, `is_super_admin` | `users.platform_role` + policies | 3 | role matrix tests |
 | `organization_members`, `can_manage_org/event`, `owns_organization` | memberships + Spatie teams + policies | 3 | route-matrix + role tests |
-| RLS on 19 tables (~60 policies) | policies + tenant scope + composite FKs | 1-10 | cross-tenant suite grows each stage |
+| RLS (68 policies on 18 tables plus storage) | policies + tenant scope + composite FKs | 1-10 | cross-tenant suite grows each stage |
 | `audit_log` + admin-users function | audit module + admin endpoints | 3 | audit tests |
 | `result` trigger, points triggers | `ResultResolver`, `PredictionSettler` actions | 6, 8 | golden-master + idempotency tests |
 | notification triggers | domain events + listeners | 9 | feature tests |
