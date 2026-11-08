@@ -1,0 +1,7 @@
+{
+  "monolog/monolog": "Seldaek/monolog",
+  "graham-campbell/result-type": "GrahamCampbell/Result-Type",
+  "dflydev/dot-access-data": "dflydev/dflydev-dot-access-data",
+  "iamcal/sql-parser": "iamcal/SQLParser",
+  "fidry/cpu-core-counter": "theofidry/cpu-core-counter"
+}
