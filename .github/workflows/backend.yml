@@ -1,0 +1,29 @@
+# NOT YET RUN: this workflow was written in a sandbox that cannot execute GitHub Actions. Treat it as untested until it
+# passes once on GitHub. It installs dependencies from composer.lock (which is resolved against GitHub sources).
+name: backend
+on:
+  push:
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["backend/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      mysql:
+        image: mysql:8.0
+        env: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: sportified_test, MYSQL_USER: sportified, MYSQL_PASSWORD: sportified_dev }
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.3", extensions: "mbstring, xml, curl, pdo_mysql, bcmath, intl, gd, zip" }
+      - name: Allow audit-log triggers without SUPER
+        run: mysql -h127.0.0.1 -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators=1; GRANT ALL ON sportified_test.* TO 'sportified'@'%';"
+      - run: composer install --no-interaction --prefer-source --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - run: vendor/bin/pint --test
+      - run: php artisan test

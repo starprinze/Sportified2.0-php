@@ -42,4 +42,10 @@ class UserFactory extends Factory
             'email_verified_at' => null,
         ]);
     }
+
+    /** A Super Admin. platform_role is not mass-assignable, so factories are the only place it is set directly. */
+    public function platformAdmin(): static
+    {
+        return $this->state(fn () => ['platform_role' => User::ROLE_SUPER_ADMIN]);
+    }
 }

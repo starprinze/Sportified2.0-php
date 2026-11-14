@@ -1,0 +1,256 @@
+<?php
+
+use App\Core\Audit\AuditLog;
+use App\Core\Tenancy\Exceptions\MissingTenantContext;
+use Illuminate\Routing\Route as LaravelRoute;
+use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Sanctum;
+use Tests\Support\CanaryEvent;
+use Tests\Support\CanaryMatch;
+
+/**
+ * THE cross-tenant security harness. It discovers every route that carries the `tenant` middleware and attacks each one.
+ * A route parameter without a registered fixture FAILS the test, so a new endpoint cannot ship without being attacked here.
+ */
+function tenantRoutes(): array
+{
+    return collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (LaravelRoute $r) => in_array('tenant', $r->gatherMiddleware(), true))
+        ->values()->all();
+}
+
+function routeMethods(LaravelRoute $route): array
+{
+    return array_values(array_diff($route->methods(), ['HEAD', 'OPTIONS']));
+}
+
+function routeParams(LaravelRoute $route): array
+{
+    preg_match_all('/\{(\w+)\??\}/', $route->uri(), $m);
+
+    return $m[1];
+}
+
+function routeUrl(LaravelRoute $route, array $params): string
+{
+    return '/'.preg_replace_callback('/\{(\w+)\??\}/', function ($m) use ($route, $params) {
+        return $params[$m[1]] ?? throw new RuntimeException("No fixture registered for route parameter {{$m[1]}} on [{$route->getName()}]. Add it to the route-matrix fixtures so this endpoint is attacked too.");
+    }, $route->uri());
+}
+
+/** Valid payloads per route name. Ids that point at other rows are filled from the fixtures passed in. */
+function payloadFor(LaravelRoute $route, array $ids): array
+{
+    return match ($route->getName()) {
+        'canary.events.store' => ['name' => 'New'],
+        'canary.matches.store' => ['label' => 'L', 'event_id' => $ids['canaryEvent']],
+        default => [],
+    };
+}
+
+function call($test, string $method, LaravelRoute $route, array $params, array $payload = [])
+{
+    return $test->json($method, routeUrl($route, $params), $payload);
+}
+
+beforeEach(function () {
+    $make = function () {
+        $org = $this->makeOrganisation();
+        $event = $this->tenant()->runAs($org->id, fn () => CanaryEvent::create(['name' => 'E-'.substr($org->id, 0, 4)]));
+        $match = $this->tenant()->runAs($org->id, fn () => CanaryMatch::create(['label' => 'M', 'event_id' => $event->id]));
+
+        return ['org' => $org, 'ids' => ['organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id]];
+    };
+    $this->A = $make();
+    $this->B = $make();
+    $this->routes = tenantRoutes();
+});
+
+it('discovers the canary routes (so the matrix cannot pass vacuously)', function () {
+    expect(count($this->routes))->toBeGreaterThanOrEqual(5);
+});
+
+it('every route under /organisations/{organisation} is authenticated and tenant-resolved', function () {
+    $unprotected = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (LaravelRoute $r) => str_starts_with($r->uri(), 'api/v1/organisations/{organisation}'))
+        ->reject(function (LaravelRoute $r) {
+            $mw = $r->gatherMiddleware();
+
+            return in_array('tenant', $mw, true) && (in_array('auth:sanctum', $mw, true) || in_array('auth', $mw, true));
+        })
+        ->map(fn ($r) => $r->uri())->values()->all();
+
+    expect($unprotected)->toBe([]);
+});
+
+it('answers 401 to anonymous callers on every tenant route', function () {
+    $failures = [];
+    foreach ($this->routes as $route) {
+        foreach (routeMethods($route) as $method) {
+            $status = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']))->status();
+            if ($status !== 401) {
+                $failures[] = "{$method} {$route->uri()} -> {$status}";
+            }
+        }
+    }
+    expect($failures)->toBe([]);
+});
+
+it('works for a genuine member on their own organisation (positive control)', function () {
+    Sanctum::actingAs($this->memberOf($this->A['org']), ['*']);
+
+    $failures = [];
+    foreach ($this->routes as $route) {
+        foreach (routeMethods($route) as $method) {
+            $status = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']))->status();
+            if (! in_array($status, [200, 201], true)) {
+                $failures[] = "{$method} {$route->uri()} -> {$status}";
+            }
+        }
+    }
+    expect($failures)->toBe([]);
+});
+
+it('answers 404 to an outsider using another organisation\'s path, with that organisation\'s real ids', function () {
+    Sanctum::actingAs($this->memberOf($this->B['org']), ['*']);
+
+    $failures = [];
+    foreach ($this->routes as $route) {
+        foreach (routeMethods($route) as $method) {
+            $res = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']));
+            if ($res->status() !== 404 || str_contains($res->getContent(), $this->A['ids']['canaryEvent'])) {
+                $failures[] = "{$method} {$route->uri()} -> {$res->status()}";
+            }
+        }
+    }
+    expect($failures)->toBe([]);
+});
+
+it('answers 404 when a member reaches for another organisation\'s resource ids inside their own organisation', function () {
+    Sanctum::actingAs($this->memberOf($this->A['org']), ['*']);
+    $failures = [];
+
+    foreach ($this->routes as $route) {
+        $resourceParams = array_values(array_diff(routeParams($route), ['organisation']));
+
+        foreach (routeMethods($route) as $method) {
+            // Path parameters: swap each resource id for organisation B's id, one at a time.
+            foreach ($resourceParams as $swap) {
+                $params = array_merge($this->A['ids'], [$swap => $this->B['ids'][$swap]]);
+                $status = call($this, $method, $route, $params, payloadFor($route, $this->A['ids']))->status();
+                if ($status !== 404) {
+                    $failures[] = "{$method} {$route->uri()} with foreign {{$swap}} -> {$status}";
+                }
+            }
+
+            // Body-supplied ids: a parent id from another organisation must be rejected by validation.
+            $payload = payloadFor($route, $this->A['ids']);
+            if (isset($payload['event_id'])) {
+                $payload['event_id'] = $this->B['ids']['canaryEvent'];
+                $before = $this->tenant()->withoutTenancy('test', fn () => CanaryMatch::count());
+                $status = call($this, $method, $route, $this->A['ids'], $payload)->status();
+                $after = $this->tenant()->withoutTenancy('test', fn () => CanaryMatch::count());
+                if ($status !== 422 || $after !== $before) {
+                    $failures[] = "{$method} {$route->uri()} with foreign body event_id -> {$status} (rows {$before}->{$after})";
+                }
+            }
+        }
+    }
+    expect($failures)->toBe([]);
+});
+
+it('answers 404 when a member of A calls B\'s organisation path with B\'s own ids', function () {
+    Sanctum::actingAs($this->memberOf($this->A['org']), ['*']);
+
+    $failures = [];
+    foreach ($this->routes as $route) {
+        foreach (routeMethods($route) as $method) {
+            $status = call($this, $method, $route, $this->B['ids'], payloadFor($route, $this->B['ids']))->status();
+            if ($status !== 404) {
+                $failures[] = "{$method} {$route->uri()} -> {$status}";
+            }
+        }
+    }
+    expect($failures)->toBe([]);
+});
+
+it('treats suspended memberships, invited-only users and disabled users as outsiders', function (string $case) {
+    $user = match ($case) {
+        'suspended' => $this->memberOf($this->A['org'], 'suspended'),
+        'invited' => $this->memberOf($this->A['org'], 'invited'),
+        'disabled' => tap($this->memberOf($this->A['org']), fn ($u) => $u->forceFill(['disabled_at' => now()])->save()),
+    };
+    Sanctum::actingAs($user, ['*']);
+
+    $failures = [];
+    foreach ($this->routes as $route) {
+        foreach (routeMethods($route) as $method) {
+            $status = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']))->status();
+            if ($status !== 404) {
+                $failures[] = "{$method} {$route->uri()} -> {$status}";
+            }
+        }
+    }
+    expect($failures)->toBe([]);
+})->with(['suspended', 'invited', 'disabled']);
+
+it('treats a member of a suspended organisation as an outsider', function () {
+    $user = $this->memberOf($this->A['org']);
+    $this->A['org']->forceFill(['status' => 'suspended'])->save();
+    Sanctum::actingAs($user, ['*']);
+
+    expect(call($this, 'GET', $this->routes[0], $this->A['ids'])->status())->toBe(404);
+});
+
+describe('platform administrators', function () {
+    it('can reach any organisation, and EVERY such request is audited', function () {
+        Sanctum::actingAs($this->platformAdmin(), ['*']);
+        $count = 0;
+
+        foreach ($this->routes as $route) {
+            foreach (routeMethods($route) as $method) {
+                $status = call($this, $method, $route, $this->B['ids'], payloadFor($route, $this->B['ids']))->status();
+                expect($status)->toBeIn([200, 201], "{$method} {$route->uri()}");
+                $count++;
+            }
+        }
+
+        $logs = AuditLog::query()->where('action', 'platform_access')->get();
+        expect($logs)->toHaveCount($count)
+            ->and($logs->every(fn ($l) => $l->platform_access === true && $l->organisation_id === $this->B['ids']['organisation'] && $l->actor_id !== null && $l->request_id !== null))->toBeTrue();
+    });
+
+    it('writes no platform audit rows for ordinary members', function () {
+        Sanctum::actingAs($this->memberOf($this->A['org']), ['*']);
+        call($this, 'GET', $this->routes[0], $this->A['ids']);
+
+        expect(AuditLog::query()->where('action', 'platform_access')->count())->toBe(0);
+    });
+
+    it('get 404 (and no audit row) for organisations that do not exist or ids that are malformed', function () {
+        Sanctum::actingAs($this->platformAdmin(), ['*']);
+        $route = $this->routes[0];
+
+        foreach ([(string) Str::uuid(), 'not-a-uuid', '1'] as $id) {
+            expect(call($this, 'GET', $route, array_merge($this->A['ids'], ['organisation' => $id]))->status())->toBe(404);
+        }
+        expect(AuditLog::count())->toBe(0);
+    });
+
+    it('lose their privileges when disabled', function () {
+        $admin = $this->platformAdmin();
+        $admin->forceFill(['disabled_at' => now()])->save();
+        Sanctum::actingAs($admin, ['*']);
+
+        expect(call($this, 'GET', $this->routes[0], $this->A['ids'])->status())->toBe(404)
+            ->and(AuditLog::count())->toBe(0);
+    });
+});
+
+it('never leaks tenant context between consecutive requests', function () {
+    Sanctum::actingAs($this->memberOf($this->A['org']), ['*']);
+    call($this, 'GET', $this->routes[0], $this->A['ids']);
+
+    expect($this->tenant()->id())->toBeNull()
+        ->and(fn () => CanaryEvent::query()->get())->toThrow(MissingTenantContext::class);
+});
