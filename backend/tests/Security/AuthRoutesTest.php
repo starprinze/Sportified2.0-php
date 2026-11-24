@@ -1,0 +1,41 @@
+<?php
+
+use Illuminate\Routing\Route as LaravelRoute;
+use Illuminate\Support\Facades\Route;
+
+/**
+ * Every API route is authenticated unless it is on this list. A new public route must be added here on purpose, so it
+ * cannot appear by accident.
+ */
+const PUBLIC_API_ROUTES = [
+    'api/v1/health',
+    'api/v1/canary-boom',                     // test-only route (tests/Support) that proves errors never leak
+    'api/v1/auth/register',
+    'api/v1/auth/login',
+    'api/v1/auth/forgot-password',
+    'api/v1/auth/reset-password',
+    'api/v1/auth/email/verify/{id}/{hash}',   // authorised by a signed URL and the hash
+];
+
+it('has no unauthenticated API route outside the public allow-list', function () {
+    $open = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (LaravelRoute $r) => str_starts_with($r->uri(), 'api/v1/'))
+        ->reject(fn (LaravelRoute $r) => collect($r->gatherMiddleware())->contains(fn ($m) => is_string($m) && str_starts_with($m, 'auth')))
+        ->reject(fn (LaravelRoute $r) => in_array($r->uri(), PUBLIC_API_ROUTES, true))
+        ->map(fn (LaravelRoute $r) => $r->uri())->values()->all();
+
+    expect($open)->toBe([]);
+});
+
+it('throttles every public write endpoint', function () {
+    $unthrottled = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (LaravelRoute $r) => in_array($r->uri(), PUBLIC_API_ROUTES, true) && ! in_array($r->uri(), ['api/v1/health', 'api/v1/canary-boom'], true))
+        ->reject(fn (LaravelRoute $r) => collect($r->gatherMiddleware())->contains(fn ($m) => is_string($m) && str_starts_with($m, 'throttle:')))
+        ->map(fn (LaravelRoute $r) => $r->uri())->values()->all();
+
+    expect($unthrottled)->toBe([]);
+});
+
+it('serves the Sanctum CSRF cookie route', function () {
+    expect(collect(Route::getRoutes()->getRoutes())->contains(fn ($r) => $r->uri() === 'sanctum/csrf-cookie'))->toBeTrue();
+});

@@ -1,63 +1,32 @@
-import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
-import { toApiError } from "./errors";
+import { backendFor } from "./backend";
+import * as laravel from "./auth.laravel";
+import * as supabaseAuth from "./auth.supabase";
+import type { AuthEvent, Session, User } from "./auth.types";
 
-// Authentication. Phase 2 replaces the body of these functions with Laravel Sanctum calls;
-// the signatures are the contract the UI depends on.
+// Authentication. The signatures below are the contract the UI depends on; the implementation is chosen per module:
+//   VITE_API_BACKEND_AUTH=laravel   (Sanctum SPA cookie auth)    default: supabase
+// NOTE: role/access lookups (api/access.ts) still read Supabase until Stage 3, so switching only auth to Laravel is for
+// verifying the auth flow, not for a full run of the admin screens.
 
-export type { Session, User };
-export type AuthEvent = string;
+export type { AuthEvent, Session, User };
 
-export async function getCurrentUser(): Promise<User | null> {
-  const { data } = await supabase.auth.getUser();
-  return data.user ?? null;
-}
+const impl = () => (backendFor("auth") === "laravel" ? laravel : supabaseAuth);
 
-export async function getSession(): Promise<Session | null> {
-  const { data } = await supabase.auth.getSession();
-  return data.session ?? null;
-}
-
+export const getCurrentUser = (): Promise<User | null> => impl().getCurrentUser();
+export const getSession = (): Promise<Session | null> => impl().getSession();
 /** Subscribe to sign-in/sign-out/recovery events. Returns the unsubscribe function. */
-export function onAuthChange(cb: (event: AuthEvent, session: Session | null) => void): () => void {
-  const { data } = supabase.auth.onAuthStateChange((event, session) => cb(event, session));
-  return () => data.subscription.unsubscribe();
-}
-
-export async function signInWithPassword(email: string, password: string): Promise<void> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw toApiError(error);
-}
-
-export async function signUp(email: string, password: string, redirectTo: string): Promise<void> {
-  const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
-  if (error) throw toApiError(error);
-}
-
-export async function signOut(): Promise<void> {
-  await supabase.auth.signOut();
-}
-
-export async function requestPasswordReset(email: string, redirectTo: string): Promise<void> {
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-  if (error) throw toApiError(error);
-}
-
-export async function updatePassword(password: string): Promise<void> {
-  const { error } = await supabase.auth.updateUser({ password });
-  if (error) throw toApiError(error);
-}
-
+export const onAuthChange = (cb: (event: AuthEvent, session: Session | null) => void): (() => void) => impl().onAuthChange(cb);
+export const signInWithPassword = (email: string, password: string): Promise<void> => impl().signInWithPassword(email, password);
+export const signUp = (email: string, password: string, redirectTo: string): Promise<void> => impl().signUp(email, password, redirectTo);
+export const signOut = (): Promise<void> => impl().signOut();
+export const requestPasswordReset = (email: string, redirectTo: string): Promise<void> => impl().requestPasswordReset(email, redirectTo);
+export const updatePassword = (password: string): Promise<void> => impl().updatePassword(password);
 /** True/false when known; null if the check itself failed (callers must not assume either). */
-export async function adminExists(): Promise<boolean | null> {
-  const { data, error } = await supabase.rpc("admin_exists");
-  if (error) return null;
-  return !!data;
-}
-
+export const adminExists = (): Promise<boolean | null> => impl().adminExists();
 /** Claims the Super Admin role if none exists yet. Resolves true only if the caller became admin. */
-export async function claimFirstAdmin(): Promise<boolean> {
-  const { data, error } = await supabase.rpc("claim_first_admin");
-  if (error) throw toApiError(error);
-  return data === true;
-}
+export const claimFirstAdmin = (): Promise<boolean> => impl().claimFirstAdmin();
+
+/** True when the backend finishes a password reset with the emailed token + email (Laravel), not a recovery session. */
+export const usesResetTokens = (): boolean => backendFor("auth") === "laravel";
+/** Finish a password reset with the token and email from the emailed link. Laravel backend only. */
+export const resetPassword = (token: string, email: string, password: string): Promise<void> => laravel.resetPassword(token, email, password);

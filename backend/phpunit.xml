@@ -32,6 +32,8 @@
         <env name="DB_PASSWORD" value="sportified_dev"/>
         <env name="DB_DATABASE" value="sportified_test"/>
         <env name="DB_URL" value=""/>
+        <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost:8080"/>
+        <env name="FRONTEND_URL" value="http://localhost:8080"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

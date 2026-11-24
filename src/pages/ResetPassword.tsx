@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { getSession, onAuthChange, updatePassword } from "@/api/auth";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { getSession, onAuthChange, resetPassword, updatePassword, usesResetTokens } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,13 +12,19 @@ import { errMsg } from "@/lib/errors";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
-  const [ready, setReady] = useState(false);
+  const [params] = useSearchParams();
+  // Laravel: the emailed link carries ?token=&email= . Supabase: the link creates a recovery session instead.
+  const token = params.get("token") ?? "";
+  const resetEmail = params.get("email") ?? "";
+  const tokenFlow = usesResetTokens();
+  const [ready, setReady] = useState(tokenFlow && !!token && !!resetEmail);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
+    if (tokenFlow) return;
     const unsubscribe = onAuthChange((event, session) => {
       if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
         setReady(true);
@@ -29,7 +35,7 @@ export default function ResetPassword() {
       if (session) setReady(true);
     });
     return unsubscribe;
-  }, []);
+  }, [tokenFlow]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +45,8 @@ export default function ResetPassword() {
     }
     setLoading(true);
     try {
-      await updatePassword(password);
+      if (tokenFlow) await resetPassword(token, resetEmail, password);
+      else await updatePassword(password);
       setDone(true);
       toast.success("Password updated");
       setTimeout(() => navigate("/login", { replace: true }), 1800);

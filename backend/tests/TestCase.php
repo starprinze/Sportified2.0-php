@@ -40,6 +40,45 @@ abstract class TestCase extends BaseTestCase
         return User::factory()->platformAdmin()->create();
     }
 
+    private bool $spaMode = false;
+
+    private ?string $spaSessionCookie = null;
+
+    /**
+     * Behave like the React app talking to Sanctum: the right Origin/Referer (Sanctum only starts a cookie session for
+     * those), and a real cookie round trip. Each request is treated as a fresh process (cached guards and the session
+     * store are dropped) and the session lives in files, so a test only sees what a browser would see.
+     */
+    protected function spa(): static
+    {
+        $this->spaMode = true;
+        config(['session.driver' => 'file']);
+
+        return $this->withHeaders(['Origin' => 'http://localhost:8080', 'Referer' => 'http://localhost:8080/']);
+    }
+
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
+    {
+        $name = config('session.cookie');
+
+        if ($this->spaMode) {
+            $this->app['auth']->forgetGuards();
+            $this->app['session']->forgetDrivers();
+            $this->app->forgetInstance('session.store');
+            if ($this->spaSessionCookie !== null) {
+                $cookies[$name] = $this->spaSessionCookie;
+            }
+        }
+
+        $response = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
+
+        if ($this->spaMode && ($cookie = collect($response->headers->getCookies())->first(fn ($c) => $c->getName() === $name))) {
+            $this->spaSessionCookie = $cookie->getValue();
+        }
+
+        return $response;
+    }
+
     protected function tenant(): TenantContext
     {
         return app(TenantContext::class);
