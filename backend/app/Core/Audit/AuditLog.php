@@ -3,6 +3,8 @@
 namespace App\Core\Audit;
 
 use App\Core\Database\Model;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
@@ -18,6 +20,26 @@ class AuditLog extends Model
     protected function casts(): array
     {
         return ['occurred_at' => 'datetime', 'platform_access' => 'boolean', 'properties' => 'array'];
+    }
+
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    public function scopeForOrganisation($query, string $organisationId)
+    {
+        return $query->where('organisation_id', $organisationId);
+    }
+
+    /** The shape the platform admin API returns. */
+    public function toSummary(): array
+    {
+        return [
+            'id' => $this->id, 'action' => $this->action, 'actor_id' => $this->actor_id, 'actor_email' => $this->relationLoaded('actor') ? $this->actor?->email : null, 'organisation' => $this->organisation_id,
+            'platform_access' => $this->platform_access, 'subject_type' => $this->subject_type, 'subject_id' => $this->subject_id,
+            'properties' => $this->properties, 'occurred_at' => $this->occurred_at?->toIso8601String(),
+        ];
     }
 
     protected static function booted(): void

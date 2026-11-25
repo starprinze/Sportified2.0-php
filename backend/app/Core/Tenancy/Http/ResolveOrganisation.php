@@ -10,6 +10,7 @@ use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -44,6 +45,10 @@ final class ResolveOrganisation
             abort(404);
         }
 
+        // Spatie evaluates roles for exactly this organisation (a user may hold different roles in different ones).
+        app(PermissionRegistrar::class)->setPermissionsTeamId($organisationId);
+        $user->unsetRelation('roles')->unsetRelation('permissions'); // never reuse roles loaded for another organisation
+
         $request->attributes->set('organisation_id', $organisationId);
 
         // The URL segment has served its purpose. Removing it means handlers can never read the untrusted id (they use
@@ -64,5 +69,6 @@ final class ResolveOrganisation
         }
 
         $this->tenant->clear();
+        app(PermissionRegistrar::class)->setPermissionsTeamId(null);
     }
 }

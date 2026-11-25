@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, Building2, HardDrive, Image as ImageIcon, Radio, Target, Trophy, Users, ShieldCheck } from "lucide-react";
+import { BarChart3, Building2, ClipboardCheck, HardDrive, Image as ImageIcon, Radio, Target, Trophy, Users, ShieldCheck } from "lucide-react";
 import { fetchPlatformOverview, type PlatformOverview } from "@/api/dashboards";
 import { ErrorState, LoadingState, PageHeader } from "@/components/system";
 import { ActivityList } from "@/components/dashboard/ActivityList";
@@ -12,6 +12,7 @@ const MB_PER_MEDIA_ITEM = 1.6;
 
 const QUICK_LINKS: QuickLink[] = [
   { to: "/super-admin/organizations", label: "Manage organizations", description: "Every organization on the platform", icon: Building2 },
+  { to: "/super-admin/applications", label: "Review applications", description: "New organizations waiting for a decision", icon: ClipboardCheck },
   { to: "/super-admin/events", label: "Manage events", description: "Review and moderate tournaments", icon: Trophy },
   { to: "/super-admin/users", label: "Manage users", description: "Accounts, roles and access", icon: Users },
   { to: "/super-admin/roles", label: "Roles and permissions", description: "Who can do what", icon: ShieldCheck },

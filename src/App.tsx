@@ -54,6 +54,8 @@ const AdminFixtures = lazyWithRetry(() => import("./pages/admin/AdminFixtures"))
 const AdminSettings = lazyWithRetry(() => import("./pages/admin/AdminSettings"));
 const AdminUsers = lazyWithRetry(() => import("./pages/admin/AdminUsers"));
 const AdminOrganizations = lazyWithRetry(() => import("./pages/admin/AdminOrganizations"));
+const AdminApplications = lazyWithRetry(() => import("./pages/admin/AdminApplications"));
+const StartOrganisation = lazyWithRetry(() => import("./pages/StartOrganisation"));
 const AdminNotifications = lazyWithRetry(() => import("./pages/admin/AdminNotifications"));
 
 const queryClient = new QueryClient();
@@ -97,6 +99,9 @@ const App = () => (
                   <Route path="*" element={<NotFound />} />
                 </Route>
 
+                {/* Organization onboarding: separate from the organizer area, needs only an account */}
+                <Route path="/start-an-organisation" element={<StartOrganisation />} />
+
                 {/* ----- Super Admin experience ----- */}
                 <Route
                   path="/super-admin"
@@ -108,6 +113,7 @@ const App = () => (
                 >
                   <Route index element={<SuperAdminDashboard />} />
                   <Route path="organizations" element={<AdminOrganizations />} />
+                  <Route path="applications" element={<AdminApplications />} />
                   <Route path="events" element={<AdminEvents />} />
                   <Route path="teams" element={<AdminTeams />} />
                   <Route path="matches" element={<AdminFixtures />} />

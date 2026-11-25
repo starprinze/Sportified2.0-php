@@ -1,0 +1,28 @@
+# SPORTIFIED 2.0 — PROJECT_PROGRESS
+
+Last updated: 2026-11-25
+
+## Current position
+- **Phase 2, Stage 3 (Organisations, memberships, permissions): implemented and verified** — `docs/phase2-stage3-status.md`. Backend 158 tests, frontend 415 tests, Pint/tsc/eslint/build passing. Spatie teams spike resolved. Suggested tag `phase2-stage3`.
+- **Phase 2, Stage 2 (Authentication and Users): implemented and verified in this session** — see `docs/phase2-stage2-status.md`.
+  Verified by running: backend 107 tests (Pint passing), frontend 407 tests, `tsc`, `eslint`, `vite build` passing.
+  **Not yet committed or tagged** (suggested tag: `phase2-stage2`).
+- Stage 1 (Foundation and Configuration): complete (tags `phase2-stage1`, `phase2-stage1-frontend`, HEAD `e75a294`); re-verified here (77 backend, 396 frontend).
+- **Next stage: Stage 4 — Sports, seasons, competitions, events** (then 5 teams/players, 6 fixtures/matches, 7 standings, 8 predictions, 9 notifications/streams/engagement, 10 media, 11 exports, 12 Supabase removal, Phase 3).
+- Phase 1 (frontend): complete, tags `phase1-complete` (`8c51ab2`), `baseline-supabase-final` (`8e16337`).
+
+## Carry-over
+- Stages 4-12 and Phase 3 remain (see plan section 11); the final GitHub push, `sportified-v2.0.0` tag, Netlify dist and source ZIPs are NOT done. GitHub access is not authorised in this environment.
+- Manual browser test of login against the running React app (`VITE_API_BACKEND_AUTH=laravel`); backend tests cannot exercise CSRF (skipped in testing).
+- `access`, `organizations`, `adminUsers` have Laravel adapters (per-module selector); events/matches/etc. still Supabase.
+- DemoSeeder not written (needs Stages 3-6). CI workflow never run. Larastan not installed.
+- Lockfile resolved from GitHub sources (not Packagist); rebuild with `composer update` once Packagist is reachable.
+- Audit-log triggers need `log_bin_trust_function_creators=1` (or SUPER) in production MySQL.
+- Open product decisions: registration reveals taken emails; login does not require verified email; email change flow.
+
+## Environment (2026-11-24)
+npm and apt reachable; Packagist not. MySQL from apt (root = auth_socket; create the `sportified` user from the socket). Install recipe for
+Composer from GitHub mirrors and the storage dirs: `docs/phase2-stage2-status.md`, "Environment notes".
+
+## Exact next action
+Commit Stage 2 (backend `app/Modules/Auth`, tests, config, frontend `src/api/auth*.ts`, `ResetPassword.tsx`, docs), tag, then start Stage 3 with the Spatie teams spike.

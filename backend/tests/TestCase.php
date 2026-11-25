@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Models\User;
 use App\Modules\Organisations\Models\Membership;
 use App\Modules\Organisations\Models\Organisation;
+use App\Modules\Permissions\OrganisationRoles;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Tests\Support\CanaryRoutes;
 
@@ -25,12 +26,13 @@ abstract class TestCase extends BaseTestCase
         return Organisation::factory()->create($attributes);
     }
 
-    /** A user who is an active member of the organisation. */
-    protected function memberOf(Organisation $organisation, string $status = 'active'): User
+    /** A user who is a member of the organisation (default: active, with the owner role, so they may do everything). */
+    protected function memberOf(Organisation $organisation, string $status = 'active', string $role = 'owner'): User
     {
         $user = User::factory()->create();
         $membership = new Membership;
         $membership->forceFill(['organisation_id' => $organisation->id, 'user_id' => $user->id, 'status' => $status])->save();
+        app(OrganisationRoles::class)->assign($user, $organisation->id, $role);
 
         return $user;
     }

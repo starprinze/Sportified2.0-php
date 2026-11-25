@@ -2,6 +2,7 @@
 
 use App\Core\Audit\AuditLog;
 use App\Models\User;
+use App\Modules\Admin\Http\Middleware\EnsurePlatformAdmin;
 
 it('creates the first Super Admin with a hidden password prompt', function () {
     $this->artisan('sportified:make-super-admin', ['email' => 'Root@Example.com', '--name' => 'Root'])
@@ -29,8 +30,12 @@ it('refuses a weak password for a new account', function () {
     expect(User::where('email', 'root@example.com')->exists())->toBeFalse();
 });
 
-it('offers no HTTP route that grants a platform role', function () {
-    $routes = collect(app('router')->getRoutes()->getRoutes())->map(fn ($r) => strtolower($r->uri()));
+it('offers no way to claim or grant a platform role except an authenticated Super Admin route', function () {
+    $routes = collect(app('router')->getRoutes()->getRoutes());
 
-    expect($routes->filter(fn ($u) => str_contains($u, 'admin') || str_contains($u, 'claim'))->values()->all())->toBe([]);
+    $claim = $routes->filter(fn ($r) => str_contains(strtolower($r->uri()), 'claim'))->map->uri()->values()->all();
+    $grants = $routes->filter(fn ($r) => str_contains($r->uri(), 'platform-role'));
+    expect($claim)->toBe([])
+        ->and($grants->count())->toBe(1)
+        ->and($grants->first()->gatherMiddleware())->toContain('auth:sanctum')->toContain(EnsurePlatformAdmin::class);
 });

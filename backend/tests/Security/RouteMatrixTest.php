@@ -2,8 +2,11 @@
 
 use App\Core\Audit\AuditLog;
 use App\Core\Tenancy\Exceptions\MissingTenantContext;
+use App\Models\User;
+use App\Modules\Organisations\Models\Membership;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\CanaryEvent;
 use Tests\Support\CanaryMatch;
@@ -44,6 +47,9 @@ function payloadFor(LaravelRoute $route, array $ids): array
     return match ($route->getName()) {
         'canary.events.store' => ['name' => 'New'],
         'canary.matches.store' => ['label' => 'L', 'event_id' => $ids['canaryEvent']],
+        'organisation.update' => ['name' => 'Renamed '.substr($ids['organisation'], 0, 4)],
+        'organisation.members.store' => ['email' => $ids['newMemberEmail'], 'role' => 'viewer'],
+        'organisation.members.update' => ['role' => 'referee'],
         default => [],
     };
 }
@@ -58,8 +64,14 @@ beforeEach(function () {
         $org = $this->makeOrganisation();
         $event = $this->tenant()->runAs($org->id, fn () => CanaryEvent::create(['name' => 'E-'.substr($org->id, 0, 4)]));
         $match = $this->tenant()->runAs($org->id, fn () => CanaryMatch::create(['label' => 'M', 'event_id' => $event->id]));
+        $staff = $this->memberOf($org, 'active', 'staff');
+        $memberId = Membership::where('organisation_id', $org->id)->where('user_id', $staff->id)->value('id');
+        $newcomer = User::factory()->create();
 
-        return ['org' => $org, 'ids' => ['organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id]];
+        return ['org' => $org, 'ids' => [
+            'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
+            'member' => $memberId, 'newMemberEmail' => $newcomer->email,
+        ]];
     };
     $this->A = $make();
     $this->B = $make();
@@ -103,7 +115,7 @@ it('works for a genuine member on their own organisation (positive control)', fu
     foreach ($this->routes as $route) {
         foreach (routeMethods($route) as $method) {
             $status = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']))->status();
-            if (! in_array($status, [200, 201], true)) {
+            if (! in_array($status, [200, 201, 204], true)) {
                 $failures[] = "{$method} {$route->uri()} -> {$status}";
             }
         }
@@ -210,7 +222,7 @@ describe('platform administrators', function () {
         foreach ($this->routes as $route) {
             foreach (routeMethods($route) as $method) {
                 $status = call($this, $method, $route, $this->B['ids'], payloadFor($route, $this->B['ids']))->status();
-                expect($status)->toBeIn([200, 201], "{$method} {$route->uri()}");
+                expect($status)->toBeIn([200, 201, 204], "{$method} {$route->uri()}");
                 $count++;
             }
         }

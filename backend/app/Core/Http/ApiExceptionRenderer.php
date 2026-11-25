@@ -40,6 +40,7 @@ final class ApiExceptionRenderer
         $headers = [];
 
         [$status, $code, $message, $errors] = match (true) {
+            $e instanceof ApiProblem => [$e->status, $e->errorCode, $e->getMessage(), null],
             $e instanceof ValidationException => [422, 'validation_failed', $e->getMessage(), $e->errors()],
             $e instanceof AuthenticationException => [401, 'unauthenticated', 'Unauthenticated.', null],
             $e instanceof AuthorizationException => [403, 'forbidden', 'You do not have permission to do that.', null],

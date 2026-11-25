@@ -7,6 +7,10 @@ use Tests\Support\TenantModels;
 const EXEMPT_TABLES = [
     'organisation_memberships', // defines membership itself; read by the tenant middleware before any context exists
     'audit_logs',               // must outlive its organisation; no foreign key by design
+    'organisation_applications', // pre-tenant: exists before its organisation; organisation_id is only the approval outcome
+    'roles',                    // Spatie: NULL organisation_id = global role definition shared by all organisations
+    'model_has_roles',          // Spatie assignments: composite FK to organisation_memberships enforces the tenant link
+    'model_has_permissions',    // Spatie (unused: permissions come from roles)
 ];
 
 it('finds the canary models, so the lint cannot pass vacuously', function () {
