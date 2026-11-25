@@ -64,6 +64,9 @@ final class ApiExceptionRenderer
         }
 
         $body = ['message' => $message, 'code' => $code];
+        if ($e instanceof ApiProblem && $e->meta !== []) {
+            $body['meta'] = $e->meta;
+        }
         if ($errors !== null) {
             $body['errors'] = $errors;
         }

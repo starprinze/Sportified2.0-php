@@ -6,6 +6,10 @@ use App\Models\User;
 use App\Modules\Events\Models\Competition;
 use App\Modules\Events\Models\Season;
 use App\Modules\Organisations\Models\Membership;
+use App\Modules\Teams\Models\EventTeam;
+use App\Modules\Teams\Models\Player;
+use App\Modules\Teams\Models\RosterEntry;
+use App\Modules\Teams\Models\Team;
 use Database\Factories\EventFactory;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +65,13 @@ function payloadFor(LaravelRoute $route, array $ids): array
         'organisation.seasons.update' => ['name' => 'Season Y'],
         'organisation.competitions.store' => ['name' => 'Premier', 'sport_key' => 'football'],
         'organisation.competitions.update' => ['name' => 'Premier 2'],
+        'organisation.teams.update' => ['name' => 'Renamed Team'],
+        'organisation.entries.store' => ['name' => 'Fresh Team '.substr($ids['organisation'], 0, 4)],
+        'organisation.entries.update' => ['captain' => 'Cap'],
+        'organisation.entries.status' => ['status' => 'active'],
+        'organisation.roster.store' => ['name' => 'Fresh Player', 'jersey_number' => 99],
+        'organisation.roster.update' => ['position' => 'GK'],
+        'organisation.roster.transfer' => ['to' => $ids['toEntry']],
         default => [],
     };
 }
@@ -88,7 +99,34 @@ beforeEach(function () {
             return $c;
         });
 
+        // Seeded directly (not through the actions) so fixtures write no audit rows.
+        [$entry, $toEntry, $row] = $this->tenant()->runAs($org->id, function () use ($realEvent) {
+            $mk = function (string $name) use ($realEvent) {
+                $t = new Team(['name' => $name]);
+                $t->save();
+                $e = new EventTeam(['name' => $name]);
+                $e->event_id = $realEvent->id;
+                $e->team_id = $t->id;
+                $e->status = 'active';
+                $e->save();
+
+                return $e;
+            };
+            $a = $mk('Alpha FC');
+            $b = $mk('Beta FC');
+            $p = new Player(['name' => 'Seed Player']);
+            $p->save();
+            $r = new RosterEntry(['jersey_number' => 7]);
+            $r->event_id = $realEvent->id;
+            $r->event_team_id = $a->id;
+            $r->player_id = $p->id;
+            $r->save();
+
+            return [$a, $b, $r];
+        });
+
         return ['org' => $org, 'ids' => [
+            'entry' => $entry->id, 'toEntry' => $toEntry->id, 'row' => $row->id, 'team' => $entry->team_id,
             'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
             'member' => $memberId, 'newMemberEmail' => $newcomer->email,
             'event' => $realEvent->id, 'season' => $season->id, 'competition' => $competition->id,

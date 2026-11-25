@@ -8,6 +8,7 @@ use App\Modules\Events\Models\Event;
 use App\Modules\Organisations\Models\Membership;
 use App\Modules\Permissions\OrganisationRoles;
 use App\Modules\Permissions\RoleMatrix;
+use App\Modules\Teams\Queries\PublicTeams;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 
@@ -24,19 +25,36 @@ final class EventDirectory
     /** Public, listed events (not draft, not unlisted, not archived), soonest/newest first. */
     public function publicList(Request $request): LengthAwarePaginator
     {
-        return $this->tenant->withoutTenancy('public event directory', fn () => Event::query()->with(['organisation:id,name,slug'])
+        $page = $this->tenant->withoutTenancy('public event directory', fn () => Event::query()->with(['organisation:id,name,slug'])
             ->where('visibility', 'public')->where('status', '!=', 'archived')
             ->when($request->query('sport'), fn ($q, $v) => $q->where('sport_key', (string) $v))
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', (string) $v))
             ->orderByDesc('start_date')->orderBy('id')
             ->paginate(min((int) $request->query('per_page', 50), 100)));
+        $this->attachTeamCounts($page->getCollection()->all());
+
+        return $page;
     }
 
     /** One event a visitor may open: public or link-only (archived ones stay reachable so history is not lost). */
     public function publicFind(string $id): ?Event
     {
-        return $this->tenant->withoutTenancy('public event page', fn () => Event::query()->with(['organisation:id,name,slug'])
+        $event = $this->tenant->withoutTenancy('public event page', fn () => Event::query()->with(['organisation:id,name,slug'])
             ->whereIn('visibility', ['public', 'unlisted'])->whereKey($id)->first());
+        if ($event !== null) {
+            $this->attachTeamCounts([$event]);
+        }
+
+        return $event;
+    }
+
+    /** @param array<int, Event> $events */
+    private function attachTeamCounts(array $events): void
+    {
+        $counts = app(PublicTeams::class)->countsByEvent(array_map(fn (Event $e) => $e->id, $events));
+        foreach ($events as $e) {
+            $e->setAttribute('teams_count', (int) ($counts[$e->id] ?? 0));
+        }
     }
 
     /** Everything, for Super Admin reporting. */

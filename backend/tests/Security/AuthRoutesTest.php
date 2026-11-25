@@ -14,6 +14,9 @@ const PUBLIC_API_ROUTES = [
     'api/v1/sports',                          // public registry
     'api/v1/events',                          // public directory: published, listed events only
     'api/v1/events/{event}',                  // public event page: published (public or link-only) events only
+    'api/v1/teams/{entry}',                   // public team page: only entries of visible events
+    'api/v1/events/{event}/teams',            // public teams and rosters of one visible event (allow-listed resource)
+    'api/v1/events/{event}/teams/{entry}',    // one public team page
     'api/v1/auth/register',
     'api/v1/auth/login',
     'api/v1/auth/forgot-password',

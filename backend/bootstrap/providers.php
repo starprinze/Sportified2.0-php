@@ -6,12 +6,15 @@ use App\Modules\Events\EventsServiceProvider;
 use App\Modules\Organisations\OrganisationsServiceProvider;
 use App\Modules\Permissions\PermissionsServiceProvider;
 use App\Modules\Settings\SettingsServiceProvider;
+use App\Modules\Teams\TeamsServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
     AppServiceProvider::class,
     AdminServiceProvider::class,
     AuthServiceProvider::class,
+    // Teams routes register before Events so the route-matrix positive control reaches event children before the event's DELETE runs.
+    TeamsServiceProvider::class,
     EventsServiceProvider::class,
     OrganisationsServiceProvider::class,
     PermissionsServiceProvider::class,

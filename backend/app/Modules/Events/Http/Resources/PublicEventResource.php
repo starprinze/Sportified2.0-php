@@ -21,8 +21,8 @@ final class PublicEventResource extends JsonResource
             'sport' => $this->sport_key, 'start_date' => $this->start_date?->toDateString(), 'end_date' => $this->end_date?->toDateString(),
             'status' => $this->status, 'format' => $this->format,
             'organisation' => $this->whenLoaded('organisation', fn () => ['name' => $this->organisation->name, 'slug' => $this->organisation->slug]),
-            // Counted from event entries once teams exist (Stage 5).
-            'teams_count' => 0,
+            // Set by the directory from active event entries; 0 when not computed.
+            'teams_count' => (int) ($this->resource->getAttribute('teams_count') ?? 0),
         ];
     }
 }

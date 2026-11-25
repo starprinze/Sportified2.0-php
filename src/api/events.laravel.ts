@@ -34,7 +34,7 @@ async function listFor(organizationId: string | null, query: Record<string, stri
   return remember((await http<Page<EventDto>>(`/organisations/${orgId}/events`, { query: { per_page: 100, ...query } })).data, orgId);
 }
 
-async function orgFor(eventId: string): Promise<string> {
+export async function orgFor(eventId: string): Promise<string> {
   const known = orgOfEvent.get(eventId);
   if (known) return known;
   const a = await loadAccess();
