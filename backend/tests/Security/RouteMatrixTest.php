@@ -3,7 +3,10 @@
 use App\Core\Audit\AuditLog;
 use App\Core\Tenancy\Exceptions\MissingTenantContext;
 use App\Models\User;
+use App\Modules\Events\Models\Competition;
+use App\Modules\Events\Models\Season;
 use App\Modules\Organisations\Models\Membership;
+use Database\Factories\EventFactory;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -50,6 +53,14 @@ function payloadFor(LaravelRoute $route, array $ids): array
         'organisation.update' => ['name' => 'Renamed '.substr($ids['organisation'], 0, 4)],
         'organisation.members.store' => ['email' => $ids['newMemberEmail'], 'role' => 'viewer'],
         'organisation.members.update' => ['role' => 'referee'],
+        'organisation.events.store' => ['name' => 'Autumn Cup', 'sport' => 'football', 'start_date' => '2027-01-01', 'end_date' => '2027-01-09'],
+        'organisation.events.update' => ['name' => 'Renamed Cup'],
+        'organisation.events.status' => ['status' => 'upcoming'],
+        'organisation.events.visibility' => ['visibility' => 'public'],
+        'organisation.seasons.store' => ['name' => 'Season X'],
+        'organisation.seasons.update' => ['name' => 'Season Y'],
+        'organisation.competitions.store' => ['name' => 'Premier', 'sport_key' => 'football'],
+        'organisation.competitions.update' => ['name' => 'Premier 2'],
         default => [],
     };
 }
@@ -67,10 +78,20 @@ beforeEach(function () {
         $staff = $this->memberOf($org, 'active', 'staff');
         $memberId = Membership::where('organisation_id', $org->id)->where('user_id', $staff->id)->value('id');
         $newcomer = User::factory()->create();
+        $realEvent = $this->tenant()->runAs($org->id, fn () => EventFactory::new()->inOrganisation($org->id)->create());
+        $season = $this->tenant()->runAs($org->id, fn () => tap(new Season(['name' => 'S-'.substr($org->id, 0, 4)]))->save());
+        $competition = $this->tenant()->runAs($org->id, function () use ($org) {
+            $c = new Competition(['name' => 'C-'.substr($org->id, 0, 4), 'sport_key' => 'football']);
+            $c->slug = 'c-'.substr($org->id, 0, 8);
+            $c->save();
+
+            return $c;
+        });
 
         return ['org' => $org, 'ids' => [
             'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
             'member' => $memberId, 'newMemberEmail' => $newcomer->email,
+            'event' => $realEvent->id, 'season' => $season->id, 'competition' => $competition->id,
         ]];
     };
     $this->A = $make();

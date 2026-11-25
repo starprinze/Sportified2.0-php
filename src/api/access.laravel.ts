@@ -37,7 +37,7 @@ export async function fetchHomeKind(_userId: string): Promise<HomeKind> {
   return a.memberships.some((m) => m.role && MANAGING.has(m.role)) ? "organizer" : "member";
 }
 
-/** Event permissions arrive with the events module (Stage 4); until then no management controls are shown. */
-export async function canManageEvent(_eventId: string): Promise<boolean> {
-  return false;
+/** Whether the caller may manage the event: the server decides (and enforces it again on every write). */
+export async function canManageEvent(eventId: string): Promise<boolean> {
+  return (await httpData<{ manage: boolean }>(`/events/${eventId}/abilities`)).manage;
 }

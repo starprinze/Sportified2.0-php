@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 const PUBLIC_API_ROUTES = [
     'api/v1/health',
     'api/v1/canary-boom',                     // test-only route (tests/Support) that proves errors never leak
+    'api/v1/settings/public',                 // non-secret, is_public rows only
+    'api/v1/sports',                          // public registry
+    'api/v1/events',                          // public directory: published, listed events only
+    'api/v1/events/{event}',                  // public event page: published (public or link-only) events only
     'api/v1/auth/register',
     'api/v1/auth/login',
     'api/v1/auth/forgot-password',

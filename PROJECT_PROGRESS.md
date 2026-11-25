@@ -3,12 +3,13 @@
 Last updated: 2026-11-25
 
 ## Current position
+- **Phase 2, Stage 4 (sports, seasons, competitions, events, platform settings): implemented and verified** — `docs/phase2-stage4-status.md`. Backend 186 tests, frontend 422 tests. Tag `phase2-stage4`.
 - **Phase 2, Stage 3 (Organisations, memberships, permissions): implemented and verified** — `docs/phase2-stage3-status.md`. Backend 158 tests, frontend 415 tests, Pint/tsc/eslint/build passing. Spatie teams spike resolved. Suggested tag `phase2-stage3`.
 - **Phase 2, Stage 2 (Authentication and Users): implemented and verified in this session** — see `docs/phase2-stage2-status.md`.
   Verified by running: backend 107 tests (Pint passing), frontend 407 tests, `tsc`, `eslint`, `vite build` passing.
   **Not yet committed or tagged** (suggested tag: `phase2-stage2`).
 - Stage 1 (Foundation and Configuration): complete (tags `phase2-stage1`, `phase2-stage1-frontend`, HEAD `e75a294`); re-verified here (77 backend, 396 frontend).
-- **Next stage: Stage 4 — Sports, seasons, competitions, events** (then 5 teams/players, 6 fixtures/matches, 7 standings, 8 predictions, 9 notifications/streams/engagement, 10 media, 11 exports, 12 Supabase removal, Phase 3).
+- **Next stage: Stage 5 — teams/players** (then 6 fixtures/matches, 7 standings, 8 predictions, 9 notifications/streams/engagement, 10 media, 11 exports, 12 Supabase removal, Phase 3).
 - Phase 1 (frontend): complete, tags `phase1-complete` (`8c51ab2`), `baseline-supabase-final` (`8e16337`).
 
 ## Carry-over

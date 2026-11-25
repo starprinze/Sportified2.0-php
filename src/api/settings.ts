@@ -1,19 +1,12 @@
-import { supabase } from "@/integrations/supabase/client";
-import { toApiError } from "./errors";
+import { backendFor } from "./backend";
+import * as laravel from "./settings.laravel";
+import * as supabaseSettings from "./settings.supabase";
 
-// Public, non-secret platform settings (e.g. the Cloudinary cloud name and unsigned upload preset).
-// Never store secrets here: values are readable by every visitor.
+// Public, non-secret platform settings (e.g. the Cloudinary cloud name). Never store secrets here: values are readable by every visitor.
+// Implementation per module: VITE_API_BACKEND_SETTINGS=laravel (default supabase).
 
-export async function getPublicSettings(keys: string[]): Promise<Record<string, string | null>> {
-  const { data } = await supabase.from("app_config").select("key,value").in("key", keys);
-  return Object.fromEntries(((data ?? []) as Array<{ key: string; value: string | null }>).map((r) => [r.key, r.value]));
-}
+const impl = () => (backendFor("settings") === "laravel" ? laravel : supabaseSettings);
 
+export const getPublicSettings = (keys: string[]): Promise<Record<string, string | null>> => impl().getPublicSettings(keys);
 /** Super Admin only (enforced by the server). */
-export async function savePublicSettings(values: Record<string, string | null>): Promise<void> {
-  const updated_at = new Date().toISOString();
-  const { error } = await supabase
-    .from("app_config")
-    .upsert(Object.entries(values).map(([key, value]) => ({ key, value, updated_at })), { onConflict: "key" });
-  if (error) throw toApiError(error);
-}
+export const savePublicSettings = (values: Record<string, string | null>): Promise<void> => impl().savePublicSettings(values);
