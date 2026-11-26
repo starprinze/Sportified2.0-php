@@ -6,6 +6,7 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Http\ApiProblem;
 use App\Http\Controllers\Controller;
 use App\Modules\Events\Models\Event;
+use App\Modules\Matches\Models\GameMatch;
 use App\Modules\Permissions\RoleMatrix;
 use App\Modules\Teams\Actions\ManageRoster;
 use App\Modules\Teams\Actions\RegisterEntry;
@@ -103,6 +104,9 @@ final class TeamController extends Controller
         // Before the event starts an entry (and its roster) can be discarded; afterwards it must be withdrawn so history stays.
         if ($model->event->status !== 'upcoming') {
             throw new ApiProblem(422, 'entry_locked', 'The event has started. Withdraw the team instead of deleting it, to keep its history.');
+        }
+        if (GameMatch::where('entry_a_id', $model->id)->orWhere('entry_b_id', $model->id)->exists()) {
+            throw new ApiProblem(422, 'entry_has_matches', 'This team has fixtures. Withdraw it instead of deleting it.');
         }
         $this->audit->record('team.entry_removed', $model);
         $model->delete();

@@ -1,19 +1,12 @@
-import { supabase } from "@/integrations/supabase/client";
 import type { MatchStatus } from "@/lib/matchLifecycle";
+import { backendFor } from "./backend";
+import * as laravel from "./matchActions.laravel";
+import * as supabaseActions from "./matchActions.supabase";
 
-/** Set an arbitrary lifecycle status (no score/winner change). */
-export async function setMatchStatus(matchId: string, status: MatchStatus) {
-  const { error } = await supabase.from("matches").update({ status }).eq("id", matchId);
-  if (error) throw error;
-}
+const impl = () => (backendFor("matches") === "laravel" ? laravel : supabaseActions);
 
-/**
- * Record a walkover: the given team wins, scores are cleared, match completed.
- */
-export async function recordWalkover(matchId: string, winnerId: string) {
-  const { error } = await supabase
-    .from("matches")
-    .update({ status: "walkover", winner_id: winnerId })
-    .eq("id", matchId);
-  if (error) throw error;
-}
+/** Set a lifecycle status or in-play phase (no score/winner change). */
+export const setMatchStatus = (matchId: string, status: MatchStatus): Promise<void> => impl().setMatchStatus(matchId, status);
+/** Record a walkover: the given team wins. */
+export const recordWalkover = (matchId: string, winnerId: string): Promise<void> =>
+  backendFor("matches") === "laravel" ? laravel.recordWalkover() : supabaseActions.recordWalkover(matchId, winnerId);

@@ -12,6 +12,7 @@ use Symfony\Component\Finder\Finder;
 const ALLOW_WITHOUT_TENANCY = [
     'Core/Tenancy/TenantContext.php',            // the definition itself
     'Modules/Events/Queries/EventDirectory.php', // public directory, platform listing, ability lookup (output via PublicEventResource)
+    'Modules/Matches/Queries/PublicMatches.php', // public matches of visible events (output via PublicMatchResource)
     'Modules/Teams/Queries/PublicTeams.php',     // public teams/rosters of one visible event (output via PublicEntryResource)
 ];
 const ALLOW_FORCE_FILL = ['Core/Audit/AuditLogger.php'];                      // the audit row is built by trusted code

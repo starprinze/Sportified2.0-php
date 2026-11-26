@@ -5,6 +5,7 @@ use App\Core\Tenancy\Exceptions\MissingTenantContext;
 use App\Models\User;
 use App\Modules\Events\Models\Competition;
 use App\Modules\Events\Models\Season;
+use App\Modules\Matches\Models\GameMatch;
 use App\Modules\Organisations\Models\Membership;
 use App\Modules\Teams\Models\EventTeam;
 use App\Modules\Teams\Models\Player;
@@ -72,8 +73,31 @@ function payloadFor(LaravelRoute $route, array $ids): array
         'organisation.roster.store' => ['name' => 'Fresh Player', 'jersey_number' => 99],
         'organisation.roster.update' => ['position' => 'GK'],
         'organisation.roster.transfer' => ['to' => $ids['toEntry']],
+        'organisation.fixtures.generate' => ['format' => 'custom'],
+        'organisation.matches.store' => ['team_a' => $ids['entry'], 'team_b' => $ids['toEntry']],
+        'organisation.matches.update' => ['venue' => 'Pitch 1'],
+        'organisation.matches.phase' => ['phase' => 'halftime'],
+        'organisation.matches.score' => ['score_a' => 2, 'score_b' => 1],
+        'organisation.matches.correct' => ['score_a' => 3, 'score_b' => 1, 'reason' => 'Scorer error'],
+        'organisation.matches.cancel' => ['reason' => 'Weather'],
         default => [],
     };
+}
+
+/**
+ * Routes whose success depends on the row's current state: one fixture row cannot be both finished and cancelled, or
+ * regenerated after results exist. For these a business-rule refusal (422 with the given code) also proves the caller
+ * got past authentication, tenancy and authorisation. Their real behaviour is covered in the feature tests.
+ */
+const STATE_DEPENDENT = ['organisation.matches.cancel' => 'invalid_transition', 'organisation.fixtures.generate' => 'fixtures_in_progress', 'organisation.matches.destroy' => 'match_closed', 'organisation.entries.destroy' => 'entry_has_matches'];
+
+function reachedBusinessLogic(LaravelRoute $route, $res): bool
+{
+    if (in_array($res->status(), [200, 201, 204], true)) {
+        return true;
+    }
+
+    return $res->status() === 422 && (STATE_DEPENDENT[$route->getName()] ?? null) === $res->json('code');
 }
 
 function call($test, string $method, LaravelRoute $route, array $params, array $payload = [])
@@ -125,7 +149,18 @@ beforeEach(function () {
             return [$a, $b, $r];
         });
 
+        $fixture = $this->tenant()->runAs($org->id, function () use ($realEvent, $entry, $toEntry) {
+            $m = new GameMatch;
+            $m->event_id = $realEvent->id;
+            $m->entry_a_id = $entry->id;
+            $m->entry_b_id = $toEntry->id;
+            $m->save();
+
+            return $m;
+        });
+
         return ['org' => $org, 'ids' => [
+            'match' => $fixture->id,
             'entry' => $entry->id, 'toEntry' => $toEntry->id, 'row' => $row->id, 'team' => $entry->team_id,
             'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
             'member' => $memberId, 'newMemberEmail' => $newcomer->email,
@@ -173,9 +208,9 @@ it('works for a genuine member on their own organisation (positive control)', fu
     $failures = [];
     foreach ($this->routes as $route) {
         foreach (routeMethods($route) as $method) {
-            $status = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']))->status();
-            if (! in_array($status, [200, 201, 204], true)) {
-                $failures[] = "{$method} {$route->uri()} -> {$status}";
+            $res = call($this, $method, $route, $this->A['ids'], payloadFor($route, $this->A['ids']));
+            if (! reachedBusinessLogic($route, $res)) {
+                $failures[] = "{$method} {$route->uri()} -> {$res->status()}";
             }
         }
     }
@@ -280,8 +315,8 @@ describe('platform administrators', function () {
 
         foreach ($this->routes as $route) {
             foreach (routeMethods($route) as $method) {
-                $status = call($this, $method, $route, $this->B['ids'], payloadFor($route, $this->B['ids']))->status();
-                expect($status)->toBeIn([200, 201, 204], "{$method} {$route->uri()}");
+                $res = call($this, $method, $route, $this->B['ids'], payloadFor($route, $this->B['ids']));
+                expect(reachedBusinessLogic($route, $res))->toBeTrue("{$method} {$route->uri()} -> {$res->status()}");
                 $count++;
             }
         }
