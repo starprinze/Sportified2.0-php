@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Modules\Events\Models\Event;
 use App\Modules\Matches\Models\GameMatch;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /** Allow-listed cross-tenant reader of matches that belong to events visitors may see. Output: PublicMatchResource. */
 final class PublicMatches
@@ -27,5 +28,12 @@ final class PublicMatches
             ->when($status, fn ($q, $s) => $q->where('status', $s))
             ->orderByRaw("FIELD(status, 'live', 'upcoming', 'finished', 'cancelled')")->orderBy('scheduled_at')->orderByDesc('created_at')
             ->limit(min($limit, 100))->get());
+    }
+
+    /** One match, only if its event is visible to visitors (public or link-only). */
+    public function findVisible(string $id): ?GameMatch
+    {
+        return $this->tenant->withoutTenancy('public match lookup', fn () => Str::isUuid($id) ? GameMatch::query()->whereKey($id)
+            ->whereHas('event', fn ($q) => $q->whereIn('visibility', ['public', 'unlisted'])->where('status', '!=', 'archived'))->first() : null);
     }
 }

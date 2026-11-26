@@ -33,7 +33,7 @@ export function EventLeaderboard({ eventId, matchIds, preview = false }: Props) 
     (async () => {
       const [lb, count] = await Promise.all([
         fetchEventLeaderboard(eventId).catch(() => []),
-        countPredictionsForMatches(matchIds).catch(() => 0),
+        countPredictionsForMatches(matchIds, eventId).catch(() => 0),
       ]);
       if (cancelled) return;
       setRows(lb as unknown as Row[]);
