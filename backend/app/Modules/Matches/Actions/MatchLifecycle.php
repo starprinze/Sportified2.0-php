@@ -154,9 +154,11 @@ final class MatchLifecycle
         }
         $sport = Sport::find(Event::findOrFail($m->event_id)->sport_key);
         $drawsAllowed = (bool) ($sport?->allows_draw) && $m->next_match_id === null;
+        $lowerWins = $sport?->winner_by === 'lower'; // timed or stroke sports: the smaller number wins
 
         if ($m->score_a !== $m->score_b) {
-            $m->outcome = $m->score_a > $m->score_b ? 'team_a' : 'team_b';
+            $aWins = $lowerWins ? $m->score_a < $m->score_b : $m->score_a > $m->score_b;
+            $m->outcome = $aWins ? 'team_a' : 'team_b';
         } elseif ($drawsAllowed && $winner === null) {
             $m->outcome = 'draw';
         } elseif ($winner !== null && in_array($winner, [$m->entry_a_id, $m->entry_b_id], true)) {

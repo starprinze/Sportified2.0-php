@@ -6,6 +6,7 @@ Last updated: 2026-11-25
 - **Phase 2, Stage 4 (sports, seasons, competitions, events, platform settings): implemented and verified** — `docs/phase2-stage4-status.md`. Backend 186 tests, frontend 422 tests. Tag `phase2-stage4`.
 - **Phase 2, Stage 5 (teams, entries, players, rosters): implemented and verified** — `docs/phase2-stage5-status.md`. Backend 201 tests, frontend 426 tests. Tag `phase2-stage5`. Team logo upload (Stage 10) and match history (Stage 6) pending.
 - **Phase 2, Stage 6 (fixtures, matches, results lifecycle): implemented and verified** — `docs/phase2-stage6-status.md`. Backend 220 tests, frontend 432 tests. Tag `phase2-stage6`. double_elim / group_knockout / swiss / walkovers NOT implemented on Laravel.
+- **Phase 2, Stage 7 (standings, tie-breakers, history): implemented and verified** — `docs/phase2-stage7-status.md`. Backend 228 tests, frontend 435 tests. Tag `phase2-stage7`. Pages still compute tables in the browser; double-elim/group/swiss brackets NOT implemented.
 - **Phase 2, Stage 3 (Organisations, memberships, permissions): implemented and verified** — `docs/phase2-stage3-status.md`. Backend 158 tests, frontend 415 tests, Pint/tsc/eslint/build passing. Spatie teams spike resolved. Suggested tag `phase2-stage3`.
 - **Phase 2, Stage 2 (Authentication and Users): implemented and verified in this session** — see `docs/phase2-stage2-status.md`.
   Verified by running: backend 107 tests (Pint passing), frontend 407 tests, `tsc`, `eslint`, `vite build` passing.

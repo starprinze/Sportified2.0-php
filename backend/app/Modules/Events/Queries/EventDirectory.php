@@ -84,4 +84,10 @@ final class EventDirectory
     {
         return $this->tenant->withoutTenancy('locate event for ability check', fn () => Event::query()->whereKey($id)->first());
     }
+
+    /** Run a read inside the tenant of an event found through the public directory (so tenant-scoped models work). */
+    public function asTenant(Event $event, \Closure $work): mixed
+    {
+        return $this->tenant->runAs($event->getAttribute('organisation_id'), $work);
+    }
 }
