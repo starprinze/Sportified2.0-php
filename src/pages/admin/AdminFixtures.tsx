@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listFixtureEvents } from "@/api/events";
-import { downloadExportedFile, exportEventFile, generateMatchSummary } from "@/api/exports";
+import { downloadExportedFile, exportEventFile, type ExportFormat } from "@/api/exports";
 import { fetchEventMatches, setMatchSummary, setPredictionDeadline } from "@/api/matches";
 import { listEventTeamIds, listEventTeamNames } from "@/api/teams";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, LoadingState, PageHeader, StatusChip } from "@/components/system";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Sparkles, RotateCcw, FileDown, FileText, Wand2, Clock, Plus, Lock, Unlock, ArrowLeftRight, Trash2, MapPin, Pencil } from "lucide-react";
+import { Sparkles, RotateCcw, FileDown, FileText, Clock, Plus, Lock, Unlock, ArrowLeftRight, Trash2, MapPin, Pencil } from "lucide-react";
 import {
   generateFixtures,
   resetFixtures,
@@ -61,7 +61,6 @@ export default function AdminFixtures() {
   const [scoreB, setScoreB] = useState("");
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [summaryView, setSummaryView] = useState<FixtureMatch | null>(null);
   const [summaryDraft, setSummaryDraft] = useState("");
   const [savingSummary, setSavingSummary] = useState(false);
@@ -199,7 +198,7 @@ export default function AdminFixtures() {
     } catch (err) { toast.error(errMsg(err)); }
   };
 
-  const handleExport = async (kind: "pdf" | "excel" | "csv" | "docx") => {
+  const handleExport = async (kind: ExportFormat) => {
     if (!eventId) return;
     setExporting(true);
     try {
@@ -212,19 +211,6 @@ export default function AdminFixtures() {
     }
   };
 
-  const generateSummary = async (m: MatchRow) => {
-    setAiBusy(m.id);
-    try {
-      const generated = await generateMatchSummary(m.id);
-      toast.success("Summary generated");
-      setSummaryView({ ...m, summary: generated.summary } as FixtureMatch);
-      load();
-    } catch (err) {
-      toast.error(errMsg(err, "Summary failed"));
-    } finally {
-      setAiBusy(null);
-    }
-  };
 
   const sportProfile = getSportProfile(currentEvent?.sport);
   const standings = computeStandings(matches, sportProfile);
@@ -278,14 +264,8 @@ export default function AdminFixtures() {
             <Button variant="outline" onClick={() => handleExport("pdf")} disabled={exporting} className="gap-1.5">
               <FileText className="h-4 w-4" aria-hidden /> PDF
             </Button>
-            <Button variant="outline" onClick={() => handleExport("excel")} disabled={exporting} className="gap-1.5">
-              <FileDown className="h-4 w-4" aria-hidden /> Excel
-            </Button>
             <Button variant="outline" onClick={() => handleExport("csv")} disabled={exporting} className="gap-1.5">
               <FileDown className="h-4 w-4" aria-hidden /> CSV
-            </Button>
-            <Button variant="outline" onClick={() => handleExport("docx")} disabled={exporting} className="gap-1.5">
-              <FileText className="h-4 w-4" aria-hidden /> DOCX
             </Button>
           </>
         )}
@@ -373,15 +353,6 @@ export default function AdminFixtures() {
                       </button>
 
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => generateSummary(m)}
-                      disabled={aiBusy === m.id}
-                    >
-                      <Wand2 className="mr-1 h-3.5 w-3.5" aria-hidden />
-                      {aiBusy === m.id ? "Writing…" : (m as FixtureMatch).summary ? "Regenerate" : "Generate recap"}
-                    </Button>
                   </div>
                 ))}
               </div>

@@ -43,7 +43,7 @@ export default function SuperAdminReports() {
   const exportEvent = async (id: string) => {
     setBusyId(id);
     try {
-      downloadExportedFile(await exportEventFile(id, "excel"));
+      downloadExportedFile(await exportEventFile(id, "csv"));
       toast.success("Export ready");
     } catch (e) {
       toast.error(errMsg(e, "Export failed"));

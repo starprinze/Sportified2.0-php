@@ -43,7 +43,7 @@ import { addTeam, listEventTeamIds, removeTeam, updateTeam, uploadTeamLogo } fro
 import { completeMatch, fetchLiveControlMatches, setMatchSummary, setPredictionDeadline, updateMatchScore } from "@/api/matches";
 import { listEventGallery, removeGalleryItem, uploadGalleryItem } from "@/api/media";
 import { countMediaByEvent, fetchPlatformAnalytics, fetchPredictionActivity } from "@/api/analytics";
-import { downloadExportedFile, exportEventFile, generateMatchSummary } from "@/api/exports";
+import { downloadExportedFile, exportEventFile } from "@/api/exports";
 import { callAdminUsers } from "@/api/adminUsers";
 import { getPublicSettings, savePublicSettings } from "@/api/settings";
 import { deleteAllNotifications, publishNotification } from "@/api/notifications";
@@ -179,14 +179,12 @@ describe("analytics and exports", () => {
     } as Record<string, { data: unknown; count?: number }>)[c.table];
     expect(await fetchPlatformAnalytics()).toMatchObject({ predictionCount: 9, notificationTypes: ["result"], organizations: [{ id: "o" }] });
   });
-  it("export and summary go through the server functions and surface their errors", async () => {
+  it("export goes through the server functions and surface their errors", async () => {
     h.invoke.mockResolvedValueOnce({ data: { filename: "e.xlsx", mime: "application/x", data: "AA==" }, error: null });
-    expect(await exportEventFile("e1", "excel")).toMatchObject({ filename: "e.xlsx" });
-    expect(h.invoke).toHaveBeenCalledWith("export-event", { body: { eventId: "e1", format: "excel" } });
+    expect(await exportEventFile("e1", "csv")).toMatchObject({ filename: "e.xlsx" });
+    expect(h.invoke).toHaveBeenCalledWith("export-event", { body: { eventId: "e1", format: "csv" } });
     h.invoke.mockResolvedValueOnce({ data: null, error: { message: "boom" } });
     await expect(exportEventFile("e1", "pdf")).rejects.toThrow("boom");
-    h.invoke.mockResolvedValueOnce({ data: { summary: "Great game" }, error: null });
-    expect((await generateMatchSummary("m1")).summary).toBe("Great game");
   });
   it("downloadExportedFile triggers a browser download", () => {
     const click = vi.fn();

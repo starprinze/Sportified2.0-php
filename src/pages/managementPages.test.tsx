@@ -198,7 +198,7 @@ describe("Super Admin analytics and reports", () => {
     mount(<SuperAdminReports />);
     await h1("Reports");
     fireEvent.click(await screen.findByRole("button", { name: "Export" }));
-    await waitFor(() => expect(m.exportEventFile).toHaveBeenCalledWith("e1", "excel"));
+    await waitFor(() => expect(m.exportEventFile).toHaveBeenCalledWith("e1", "csv"));
     expect(m.downloadExportedFile).toHaveBeenCalledWith({ filename: "cup.xlsx", mime: "x", data: "AA==" });
   });
   it("reports shows an empty state with no events", async () => {
