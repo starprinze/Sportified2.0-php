@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Modules\Events\Models\Competition;
 use App\Modules\Events\Models\Season;
 use App\Modules\Matches\Models\GameMatch;
+use App\Modules\Media\Models\LiveStream;
+use App\Modules\Media\Models\MediaItem;
 use App\Modules\Notifications\Models\Announcement;
 use App\Modules\Organisations\Models\Membership;
 use App\Modules\Teams\Models\EventTeam;
@@ -78,6 +80,14 @@ function payloadFor(LaravelRoute $route, array $ids): array
         'organisation.matches.store' => ['team_a' => $ids['entry'], 'team_b' => $ids['toEntry']],
         'organisation.matches.update' => ['venue' => 'Pitch 1'],
         'organisation.announcements.store' => ['type' => 'announcement', 'title' => 'Kick-off moved', 'event_id' => $ids['event']],
+        'organisation.media.store' => (function () use ($ids) {
+            $pid = "sportified/{$ids['organisation']}/{$ids['event']}/".uniqid();
+
+            return ['kind' => 'image', 'public_id' => $pid, 'url' => "https://res.cloudinary.com/demo/image/upload/{$pid}.jpg"];
+        })(),
+        'organisation.media.ticket' => ['kind' => 'image'],
+        'organisation.media.update' => ['caption' => 'Trophy lift'],
+        'organisation.streams.save' => ['url' => 'https://youtu.be/dQw4w9WgXcQ', 'status' => 'scheduled', 'is_enabled' => false],
         'organisation.announcements.clear' => ['confirm' => true],
         'organisation.matches.phase' => ['phase' => 'halftime'],
         'organisation.matches.score' => ['score_a' => 2, 'score_b' => 1],
@@ -109,6 +119,7 @@ function call($test, string $method, LaravelRoute $route, array $params, array $
 }
 
 beforeEach(function () {
+    config(['services.cloudinary.cloud_name' => 'demo', 'services.cloudinary.api_key' => 'key', 'services.cloudinary.api_secret' => 'secret']);
     $make = function () {
         $org = $this->makeOrganisation();
         $event = $this->tenant()->runAs($org->id, fn () => CanaryEvent::create(['name' => 'E-'.substr($org->id, 0, 4)]));
@@ -159,6 +170,27 @@ beforeEach(function () {
 
             return $a;
         });
+        [$media, $stream] = $this->tenant()->runAs($org->id, function () use ($realEvent, $entry, $toEntry) {
+            $m = new MediaItem;
+            $m->event_id = $realEvent->id;
+            $m->public_id = 'sportified/seed/'.uniqid();
+            $m->url = 'https://res.cloudinary.com/x/image/upload/seed.jpg';
+            $m->save();
+            $other = new GameMatch;
+            $other->event_id = $realEvent->id;
+            $other->entry_a_id = $entry->id;
+            $other->entry_b_id = $toEntry->id;
+            $other->round = 9;
+            $other->save();
+            $s = new LiveStream;
+            $s->match_id = $other->id;
+            $s->event_id = $realEvent->id;
+            $s->youtube_video_id = 'dQw4w9WgXcQ';
+            $s->youtube_url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+            $s->save();
+
+            return [$m, $s];
+        });
         $fixture = $this->tenant()->runAs($org->id, function () use ($realEvent, $entry, $toEntry) {
             $m = new GameMatch;
             $m->event_id = $realEvent->id;
@@ -170,7 +202,7 @@ beforeEach(function () {
         });
 
         return ['org' => $org, 'ids' => [
-            'match' => $fixture->id, 'announcement' => $announcement->id,
+            'match' => $fixture->id, 'announcement' => $announcement->id, 'media' => $media->id, 'stream' => $stream->id,
             'entry' => $entry->id, 'toEntry' => $toEntry->id, 'row' => $row->id, 'team' => $entry->team_id,
             'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
             'member' => $memberId, 'newMemberEmail' => $newcomer->email,

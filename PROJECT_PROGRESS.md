@@ -32,3 +32,4 @@ Composer from GitHub mirrors and the storage dirs: `docs/phase2-stage2-status.md
 
 ## Exact next action
 Commit Stage 2 (backend `app/Modules/Auth`, tests, config, frontend `src/api/auth*.ts`, `ResetPassword.tsx`, docs), tag, then start Stage 3 with the Spatie teams spike.
+- Stage 10 (media, Cloudinary signed uploads, stream records): done; live Cloudinary not verified; YouTube status manual. See docs/phase2-stage10-status.md
