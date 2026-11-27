@@ -7,6 +7,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Models\User;
 use App\Modules\Matches\Models\GameMatch;
 use App\Modules\Matches\Queries\PublicMatches;
+use App\Modules\Notifications\Models\EventFollow;
 use App\Modules\Predictions\Models\Prediction;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,7 @@ final class SavePrediction
                         $p->user_id = $user->id;
                         $p->choice = $choice;
                         $p->save();
+                        EventFollow::follow($user->id, $m->event_id); // predicting follows the event
 
                         return $p;
                     });

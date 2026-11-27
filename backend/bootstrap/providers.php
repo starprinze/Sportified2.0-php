@@ -4,6 +4,7 @@ use App\Modules\Admin\AdminServiceProvider;
 use App\Modules\Auth\AuthServiceProvider;
 use App\Modules\Events\EventsServiceProvider;
 use App\Modules\Matches\MatchesServiceProvider;
+use App\Modules\Notifications\NotificationsServiceProvider;
 use App\Modules\Organisations\OrganisationsServiceProvider;
 use App\Modules\Permissions\PermissionsServiceProvider;
 use App\Modules\Predictions\PredictionsServiceProvider;
@@ -18,6 +19,7 @@ return [
     AuthServiceProvider::class,
     // Teams routes register before Events so the route-matrix positive control reaches event children before the event's DELETE runs.
     MatchesServiceProvider::class,
+    NotificationsServiceProvider::class,
     PredictionsServiceProvider::class,
     StandingsServiceProvider::class,
     TeamsServiceProvider::class,

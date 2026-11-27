@@ -1,41 +1,19 @@
-import { supabase } from "@/integrations/supabase/client";
-import { toApiError } from "./errors";
+import { backendFor } from "./backend";
+import * as laravel from "./notifications.laravel";
+import * as supabaseNotifications from "./notifications.supabase";
+import type { PublishNotificationInput } from "./notifications.types";
 
-export async function listRecentNotifications<T = Record<string, unknown>>(limit = 30): Promise<T[]> {
-  const { data, error } = await supabase
-    .from("notifications").select("*").order("created_at", { ascending: false }).limit(limit);
-  if (error) throw toApiError(error);
-  return (data as T[] | null) ?? [];
-}
+// Notifications. Implementation per module: VITE_API_BACKEND_NOTIFICATIONS=laravel (default supabase).
+// Preferences, follows and unread counts exist on the Laravel backend only (see notifications.laravel.ts).
 
-export async function markNotificationRead(id: string): Promise<void> {
-  const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
-  if (error) throw toApiError(error);
-}
+export type { NotificationPreferences, PublishNotificationInput } from "./notifications.types";
 
-export async function markNotificationsRead(ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
-  const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).in("id", ids);
-  if (error) throw toApiError(error);
-}
+const impl = () => (backendFor("notifications") === "laravel" ? laravel : supabaseNotifications);
 
-export interface PublishNotificationInput {
-  type: string;
-  title: string;
-  body: string | null;
-  eventId: string | null;
-}
-
+export const listRecentNotifications = <T = Record<string, unknown>>(limit = 30): Promise<T[]> => impl().listRecentNotifications<T>(limit);
+export const markNotificationRead = (id: string): Promise<void> => impl().markNotificationRead(id);
+export const markNotificationsRead = (ids: string[]): Promise<void> => impl().markNotificationsRead(ids);
 /** Announcements and reminders. The server checks the caller manages the linked event. */
-export async function publishNotification(input: PublishNotificationInput): Promise<void> {
-  const { error } = await supabase
-    .from("notifications")
-    .insert({ type: input.type, title: input.title, body: input.body, event_id: input.eventId });
-  if (error) throw toApiError(error);
-}
-
+export const publishNotification = (input: PublishNotificationInput): Promise<void> => impl().publishNotification(input);
 /** Deletes every notification the caller is allowed to delete. */
-export async function deleteAllNotifications(): Promise<void> {
-  const { error } = await supabase.from("notifications").delete().not("id", "is", null);
-  if (error) throw toApiError(error);
-}
+export const deleteAllNotifications = (): Promise<void> => impl().deleteAllNotifications();

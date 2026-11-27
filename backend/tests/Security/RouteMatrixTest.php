@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Events\Models\Competition;
 use App\Modules\Events\Models\Season;
 use App\Modules\Matches\Models\GameMatch;
+use App\Modules\Notifications\Models\Announcement;
 use App\Modules\Organisations\Models\Membership;
 use App\Modules\Teams\Models\EventTeam;
 use App\Modules\Teams\Models\Player;
@@ -76,6 +77,8 @@ function payloadFor(LaravelRoute $route, array $ids): array
         'organisation.fixtures.generate' => ['format' => 'custom'],
         'organisation.matches.store' => ['team_a' => $ids['entry'], 'team_b' => $ids['toEntry']],
         'organisation.matches.update' => ['venue' => 'Pitch 1'],
+        'organisation.announcements.store' => ['type' => 'announcement', 'title' => 'Kick-off moved', 'event_id' => $ids['event']],
+        'organisation.announcements.clear' => ['confirm' => true],
         'organisation.matches.phase' => ['phase' => 'halftime'],
         'organisation.matches.score' => ['score_a' => 2, 'score_b' => 1],
         'organisation.matches.correct' => ['score_a' => 3, 'score_b' => 1, 'reason' => 'Scorer error'],
@@ -149,6 +152,13 @@ beforeEach(function () {
             return [$a, $b, $r];
         });
 
+        $announcement = $this->tenant()->runAs($org->id, function () {
+            $a = new Announcement(['title' => 'Seed announcement']);
+            $a->type = 'announcement';
+            $a->save();
+
+            return $a;
+        });
         $fixture = $this->tenant()->runAs($org->id, function () use ($realEvent, $entry, $toEntry) {
             $m = new GameMatch;
             $m->event_id = $realEvent->id;
@@ -160,7 +170,7 @@ beforeEach(function () {
         });
 
         return ['org' => $org, 'ids' => [
-            'match' => $fixture->id,
+            'match' => $fixture->id, 'announcement' => $announcement->id,
             'entry' => $entry->id, 'toEntry' => $toEntry->id, 'row' => $row->id, 'team' => $entry->team_id,
             'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
             'member' => $memberId, 'newMemberEmail' => $newcomer->email,
