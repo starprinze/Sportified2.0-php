@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // UUID primary keys (v7 for new rows) so a recovered Supabase export can be imported with its original ids.
+        // UUID primary keys (v7 for new rows) so a recovered legacy export can be imported with its original ids.
         Schema::create('users', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('name');

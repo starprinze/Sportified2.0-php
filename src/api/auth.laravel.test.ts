@@ -114,12 +114,3 @@ describe("registration and passwords", () => {
     expect(await auth.claimFirstAdmin()).toBe(false);
   });
 });
-
-describe("backend selector", () => {
-  it("defaults to supabase and switches with VITE_API_BACKEND_AUTH", async () => {
-    const { backendFor } = await import("@/api/backend");
-    expect(backendFor("auth")).toBe("supabase");
-    vi.stubEnv("VITE_API_BACKEND_AUTH", "laravel");
-    expect(backendFor("auth")).toBe("laravel");
-  });
-});

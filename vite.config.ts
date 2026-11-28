@@ -21,7 +21,6 @@ export default defineConfig(({ mode }) => ({
         manualChunks(id: string) {
           if (!id.includes("node_modules")) return undefined;
           if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|@remix-run)\//.test(id)) return "vendor-react";
-          if (id.includes("node_modules/@supabase/")) return "vendor-supabase";
           return undefined;
         },
       },
@@ -53,13 +52,15 @@ export default defineConfig(({ mode }) => ({
         // OAuth callbacks must always hit the network.
         navigateFallbackDenylist: [/^\/~oauth/, /^\/auth/],
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+        // config.js holds the API address and must always come from the network, never from the service-worker cache.
+        globIgnores: ["config.js"],
         runtimeCaching: [
           {
             urlPattern: ({ url }) =>
-              url.origin.includes("supabase.co") && url.pathname.includes("/storage/"),
+              url.origin === "https://res.cloudinary.com",
             handler: "CacheFirst",
             options: {
-              cacheName: "supabase-images",
+              cacheName: "cloudinary-images",
               expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 7 },
             },
           },

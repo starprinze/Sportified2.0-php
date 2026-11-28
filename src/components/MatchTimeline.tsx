@@ -97,7 +97,7 @@ export function MatchTimeline({
   };
 
   const remove = async (id: string) => {
-    await deleteCommentary(id).catch(() => undefined);
+    await deleteCommentary(id, matchId).catch(() => undefined);
   };
 
   return (

@@ -29,7 +29,7 @@ async function orgForEntry(entryId: string): Promise<string> {
   return org;
 }
 
-/** Same row shape the pages already read (supabase `teams` rows): roster text lives in `roster`. */
+/** Same row shape the pages already read (the original `teams` rows): roster text lives in `roster`. */
 const toRow = (e: EntryDto) => ({ id: e.id, event_id: e.event_id, name: e.name, captain: e.captain ?? "", department: e.department ?? "", roster: e.roster_notes, logo_url: e.logo_url, created_at: e.created_at });
 
 async function entriesOf(eventId: string): Promise<EntryDto[]> {

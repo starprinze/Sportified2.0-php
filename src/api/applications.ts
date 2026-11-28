@@ -1,6 +1,6 @@
 import { http, httpData } from "./http/client";
 
-// Organisation onboarding (Laravel backend only; the Supabase backend had no review flow).
+// Organisation onboarding (Laravel backend).
 
 export type ApplicationStatus = "submitted" | "under_review" | "needs_info" | "approved" | "rejected" | "withdrawn";
 

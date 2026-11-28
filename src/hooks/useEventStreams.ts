@@ -11,14 +11,11 @@ import {
 /**
  * Enabled live streams for one event, keyed by match id.
  *
- * - One initial query + one realtime channel (filtered by event_id) per page.
- * - Channel is removed on unmount / event change; no polling.
+ * - One initial read, then the realtime layer (which polls the server) reports changes for the event.
+ * - The subscription is removed on unmount / event change.
  * - Statuses shown here are the manually-set values, not detected from YouTube.
- *
- * Realtime caveat: Supabase applies RLS to realtime, so signed-out viewers
- * receive INSERT/UPDATE only while a row is enabled, and DELETE always. A
- * stream that is *disabled* therefore disappears for them on next open of the
- * match (see refreshMatch) or reload rather than instantly.
+ * - Only enabled streams are public. A stream that is disabled disappears on the next poll or when its match is
+ *   opened (see refreshMatch).
  */
 export function useEventStreams(eventId: string | undefined) {
   const [streams, setStreams] = useState<Record<string, LiveStream>>({});

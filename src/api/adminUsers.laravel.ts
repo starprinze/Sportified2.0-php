@@ -1,7 +1,7 @@
 import { ApiError } from "./errors";
 import { http } from "./http/client";
 
-// Laravel implementation of the admin-users contract: the page sends { action, ... } and expects the shapes the Supabase
+// Laravel implementation of the admin-users contract: the page sends { action, ... } and expects the shapes the original
 // edge function returned, so each action is translated to its REST endpoint here.
 
 interface UserDto {

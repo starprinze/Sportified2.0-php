@@ -34,7 +34,6 @@ import {
 import { computeStandings } from "@/lib/standings";
 import { getSportProfile } from "@/lib/sports";
 import { StandingsTable } from "@/components/StandingsTable";
-import { GroupManager } from "@/components/GroupManager";
 import { errMsg } from "@/lib/errors";
 
 /** Match row plus the optional columns this screen reads (they are not part of the shared MatchRow type). */
@@ -273,13 +272,6 @@ export default function AdminFixtures() {
 
       {showEditor && (
         <>
-          <GroupManager
-            eventId={eventId}
-            teams={teams}
-            matches={matches}
-            profile={sportProfile}
-            onChanged={load}
-          />
           <FixtureEditor
             eventId={eventId}
             matches={matches}

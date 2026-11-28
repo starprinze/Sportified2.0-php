@@ -1,14 +1,12 @@
-import { backendFor } from "./backend";
 import * as laravel from "./streams.laravel";
-import * as supabaseStreams from "./streams.supabase";
 import type { LiveStream, SaveStreamInput } from "./streams.pure";
 
 // Live-stream records (an embedded YouTube video per match; the status is set by an organiser, never read from YouTube).
-// Implementation per module: VITE_API_BACKEND_STREAMS=laravel (default supabase).
+//
 
 export * from "./streams.pure";
 
-const impl = () => (backendFor("streams") === "laravel" ? laravel : supabaseStreams);
+const impl = () => laravel;
 
 export const fetchStreamForMatch = (matchId: string): Promise<LiveStream | null> => impl().fetchStreamForMatch(matchId);
 export const fetchPublicStreamsForEvent = (eventId: string): Promise<LiveStream[]> => impl().fetchPublicStreamsForEvent(eventId);

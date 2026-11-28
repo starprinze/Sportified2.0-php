@@ -9,7 +9,6 @@ const m = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("sonner", () => ({ toast: { success: m.toastSuccess, error: m.toastError } }));
 vi.mock("@/lib/liveStreams", async (orig) => {
   const actual = await orig<typeof import("@/lib/liveStreams")>();

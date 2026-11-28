@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BracketView, MatchRow, EventInfo } from "@/components/BracketView";
-import { GroupStagePanel } from "@/components/GroupStagePanel";
 import { cn } from "@/lib/utils";
 import { StandingsTable } from "@/components/StandingsTable";
 import { MatchTimeline } from "@/components/MatchTimeline";
@@ -239,15 +238,6 @@ export default function EventBracket({ defaultTab = "bracket" }: { defaultTab?: 
                 hasGroups && "lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]",
               )}
             >
-              {hasGroups && (
-                <section className="min-w-0">
-                  <div className="flex items-center gap-2 mb-4">
-                    <span className="h-5 w-1 rounded-full bg-primary" />
-                    <h2 className="font-headline text-2xl sm:text-3xl">Group Stage</h2>
-                  </div>
-                  <GroupStagePanel eventId={event.id} matches={groupMatches} sport={event.sport} />
-                </section>
-              )}
               <section className="min-w-0">
                 <div className="flex items-center gap-2 mb-4">
                   <span className="h-5 w-1 rounded-full bg-primary" />

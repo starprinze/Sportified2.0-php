@@ -1,10 +1,8 @@
-import { backendFor } from "./backend";
 import * as laravel from "./matches.laravel";
-import * as supabaseMatches from "./matches.supabase";
 
-// Matches (reads, live scoring, recaps). Implementation per module: VITE_API_BACKEND_MATCHES=laravel (default supabase).
+// Matches (reads, live scoring, recaps).
 
-const impl = () => (backendFor("matches") === "laravel" ? laravel : supabaseMatches);
+const impl = () => laravel;
 
 /** Next fixtures by prediction deadline (public Fixtures page). */
 export const listFixtures = <T = Record<string, unknown>>(limit = 24): Promise<T[]> => impl().listFixtures<T>(limit);

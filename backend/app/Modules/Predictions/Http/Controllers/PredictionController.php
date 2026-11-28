@@ -51,12 +51,15 @@ final class PredictionController extends Controller
             ->map(fn ($p) => ['match_id' => $p->match_id, 'choice' => $p->choice, 'result' => $p->result, 'points' => $p->points_awarded])->all())]);
     }
 
-    /** How many predictions an event has (public: only a number). */
+    /** How many predictions an event has, in total and per match (public: only numbers). */
     public function count(string $event, EventDirectory $events): JsonResponse
     {
         $found = Str::isUuid($event) ? $events->publicFind($event) : null;
         abort_if($found === null, 404);
 
-        return response()->json(['data' => ['count' => $events->asTenant($found, fn () => Prediction::where('event_id', $found->id)->count())]]);
+        return response()->json(['data' => $events->asTenant($found, fn () => [
+            'count' => Prediction::where('event_id', $found->id)->count(),
+            'per_match' => Prediction::where('event_id', $found->id)->selectRaw('match_id, COUNT(*) as c')->groupBy('match_id')->pluck('c', 'match_id')->map(fn ($c) => (int) $c)->all(),
+        ])]);
     }
 }

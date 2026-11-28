@@ -9,7 +9,7 @@ import {
 // ============================================================================
 // Live streams data access.
 //
-// Authorization is enforced by Supabase RLS (can_manage_event). Nothing here
+// Authorization is enforced by the Laravel API (organisation membership and permission). Nothing here
 // is a security control on its own; it only validates early for good UX and
 // turns database errors into messages that do not expose internals.
 // ============================================================================

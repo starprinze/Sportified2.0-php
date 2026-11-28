@@ -1,14 +1,12 @@
-import { backendFor } from "./backend";
 import * as laravel from "./notifications.laravel";
-import * as supabaseNotifications from "./notifications.supabase";
 import type { PublishNotificationInput } from "./notifications.types";
 
-// Notifications. Implementation per module: VITE_API_BACKEND_NOTIFICATIONS=laravel (default supabase).
+// Notifications.
 // Preferences, follows and unread counts exist on the Laravel backend only (see notifications.laravel.ts).
 
 export type { NotificationPreferences, PublishNotificationInput } from "./notifications.types";
 
-const impl = () => (backendFor("notifications") === "laravel" ? laravel : supabaseNotifications);
+const impl = () => laravel;
 
 export const listRecentNotifications = <T = Record<string, unknown>>(limit = 30): Promise<T[]> => impl().listRecentNotifications<T>(limit);
 export const markNotificationRead = (id: string): Promise<void> => impl().markNotificationRead(id);

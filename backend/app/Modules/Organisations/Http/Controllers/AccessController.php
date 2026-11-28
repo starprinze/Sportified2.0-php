@@ -9,7 +9,7 @@ use App\Modules\Permissions\RoleMatrix;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** What the signed-in user may manage. Replaces the frontend's 3-4 Supabase queries; the server stays the real gate. */
+/** What the signed-in user may manage. Replaces the frontend's several separate role and membership lookups; the server stays the real gate. */
 final class AccessController extends Controller
 {
     public function __invoke(Request $request, OrganisationRoles $roles): JsonResponse

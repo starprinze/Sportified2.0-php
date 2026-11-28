@@ -1,14 +1,12 @@
-import { backendFor } from "./backend";
 import * as laravel from "./media.laravel";
-import * as supabaseMedia from "./media.supabase";
 import type { GalleryUpload } from "./media.types";
 
-// Event galleries. Implementation per module: VITE_API_BACKEND_MEDIA=laravel (default supabase).
+// Event galleries.
 // On Laravel, files live in Cloudinary: the browser uploads with a server-made signature and the server records the result.
 
 export type { GalleryUpload } from "./media.types";
 
-const impl = () => (backendFor("media") === "laravel" ? laravel : supabaseMedia);
+const impl = () => laravel;
 
 export const countEventMedia = (eventId: string): Promise<number> => impl().countEventMedia(eventId);
 export const galleryThumbnailUrl = (path: string | null, fallback: string): string => impl().galleryThumbnailUrl(path, fallback);

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backendFor } from "@/api/backend";
 
 // The client caches its CSRF fetch for the page's lifetime, so every test gets a fresh copy of the module.
 type Client = typeof import("@/api/http/client");
@@ -110,17 +109,19 @@ describe("http", () => {
   });
 });
 
-describe("backendFor", () => {
-  it("defaults to supabase, honours a global switch, and lets one module override it", () => {
-    expect(backendFor("events")).toBe("supabase");
-    vi.stubEnv("VITE_API_BACKEND", "laravel");
-    expect(backendFor("events")).toBe("laravel");
-    vi.stubEnv("VITE_API_BACKEND_EVENTS", "supabase");
-    expect(backendFor("events")).toBe("supabase");
-    expect(backendFor("teams")).toBe("laravel");
+describe("apiBaseUrl", () => {
+  it("prefers the runtime config over the build-time value and trims trailing slashes", async () => {
+    const { apiBaseUrl } = await import("@/api/http/client");
+    vi.stubEnv("VITE_API_URL", "https://build.example");
+    expect(apiBaseUrl()).toBe("https://build.example");
+    (window as unknown as { __SPORTIFIED__?: unknown }).__SPORTIFIED__ = { apiUrl: "https://runtime.example/" };
+    expect(apiBaseUrl()).toBe("https://runtime.example");
+    delete (window as unknown as { __SPORTIFIED__?: unknown }).__SPORTIFIED__;
   });
-  it("ignores unknown values", () => {
-    vi.stubEnv("VITE_API_BACKEND", "firebase");
-    expect(backendFor("events")).toBe("supabase");
+  it("refuses to guess an address in production", async () => {
+    const { apiBaseUrl } = await import("@/api/http/client");
+    vi.stubEnv("VITE_API_URL", "");
+    vi.stubEnv("DEV", false);
+    expect(() => apiBaseUrl()).toThrow(/not configured/i);
   });
 });

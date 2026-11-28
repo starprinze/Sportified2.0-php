@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { getSession, onAuthChange, resetPassword, updatePassword, usesResetTokens } from "@/api/auth";
+import { resetPassword } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,29 +13,14 @@ import { errMsg } from "@/lib/errors";
 export default function ResetPassword() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  // Laravel: the emailed link carries ?token=&email= . Supabase: the link creates a recovery session instead.
+  // The emailed link carries ?token=&email=.
   const token = params.get("token") ?? "";
   const resetEmail = params.get("email") ?? "";
-  const tokenFlow = usesResetTokens();
-  const [ready, setReady] = useState(tokenFlow && !!token && !!resetEmail);
+  const ready = !!token && !!resetEmail;
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    if (tokenFlow) return;
-    const unsubscribe = onAuthChange((event, session) => {
-      if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
-        setReady(true);
-      }
-    });
-    // If a session already exists (link handled before listener attached)
-    getSession().then((session) => {
-      if (session) setReady(true);
-    });
-    return unsubscribe;
-  }, [tokenFlow]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,8 +30,7 @@ export default function ResetPassword() {
     }
     setLoading(true);
     try {
-      if (tokenFlow) await resetPassword(token, resetEmail, password);
-      else await updatePassword(password);
+      await resetPassword(token, resetEmail, password);
       setDone(true);
       toast.success("Password updated");
       setTimeout(() => navigate("/login", { replace: true }), 1800);

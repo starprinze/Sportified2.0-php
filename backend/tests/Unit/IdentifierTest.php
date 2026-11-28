@@ -13,8 +13,8 @@ it('gives new rows time-ordered UUID v7 ids', function () {
         ->and(strcmp($a->id, $b->id))->toBeLessThan(0); // ids sort by creation time
 })->uses(RefreshDatabase::class);
 
-it('accepts an existing UUID (for example from a recovered Supabase export) unchanged', function () {
-    $legacy = '3f2b8c1e-9a4d-4f6b-8e21-5d7c0a9b1e44'; // a v4 UUID, as Supabase generates
+it('accepts an existing UUID (for example from a recovered legacy export) unchanged', function () {
+    $legacy = '3f2b8c1e-9a4d-4f6b-8e21-5d7c0a9b1e44'; // a v4 UUID, as many systems generate
     $org = Organisation::factory()->make();
     $org->id = $legacy;
     $org->save();

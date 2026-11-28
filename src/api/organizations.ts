@@ -1,13 +1,11 @@
-import { backendFor } from "./backend";
 import * as laravel from "./organizations.laravel";
-import * as supabaseOrgs from "./organizations.supabase";
 import type { MemberRecord, OrganizationProfile, OrganizationRecord } from "./organizations.types";
 
-// Organisation management. Implementation per module: VITE_API_BACKEND_ORGANIZATIONS=laravel (default supabase).
+// Organisation management.
 
 export type { MemberRecord, OrganizationProfile, OrganizationRecord };
 
-const impl = () => (backendFor("organizations") === "laravel" ? laravel : supabaseOrgs);
+const impl = () => laravel;
 
 /** Every organization the caller can see, newest first, with how many events each has. */
 export const listOrganizationsWithEventCounts = (): Promise<OrganizationRecord[]> => impl().listOrganizationsWithEventCounts();

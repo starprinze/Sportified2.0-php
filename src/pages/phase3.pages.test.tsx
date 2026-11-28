@@ -2,11 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { Providers, guest, organizer, type AuthState } from "@/test/navHarness";
-import { resetPasswordForEmail, setResolver, supabase } from "@/test/supabaseMock";
-
 const auth = vi.hoisted(() => ({ value: null as unknown as AuthState }));
+const api = vi.hoisted(() => ({
+  events: [] as unknown[], eventsError: false, matches: [] as unknown[], matchesError: false, home: null as null | Record<string, unknown>,
+  requestPasswordReset: vi.fn(async () => undefined),
+}));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => auth.value }));
-vi.mock("@/integrations/supabase/client", async () => ({ supabase: (await import("@/test/supabaseMock")).supabase }));
+vi.mock("@/api/events", () => ({ listActiveEvents: async () => { if (api.eventsError) throw new Error("boom"); return api.events; } }));
+vi.mock("@/api/matches", () => ({ listPublicMatches: async () => { if (api.matchesError) throw new Error("boom"); return api.matches; }, listLiveMatchIds: async () => [] }));
+vi.mock("@/api/realtime", () => ({ subscribeToChanges: () => () => undefined }));
+vi.mock("@/api/streams", async (orig) => ({ ...(await orig<typeof import("@/api/streams")>()), fetchPublicStreamsForMatches: async () => [] }));
+vi.mock("@/api/media", () => ({ galleryThumbnailUrl: (u: string | null, f: string) => u ?? f }));
+vi.mock("@/api/auth", () => ({ requestPasswordReset: api.requestPasswordReset }));
+vi.mock("@/api/home", () => ({
+  fetchHomeData: async () => ({ failed: [], events: [], liveMatches: [], upcomingMatches: [], recentResults: [], topPlayers: [], highlights: [], teams: [], matches: [], ...(api.home ?? {}) }),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import Events from "./Events";
@@ -20,22 +30,22 @@ const mount = (el: React.ReactElement, path = "/") => render(<Providers path={pa
 const ev = { id: "e1", name: "Inter-Faculty Cup", sport: "football", start_date: "2026-11-01", end_date: "2026-11-09", status: "ongoing" };
 const mrow = (id: string, status: string) => ({ id, event_id: "e1", round: 1, match_number: 1, status, score_a: 1, score_b: 0, prediction_deadline: null, team_a: { name: "Alpha" }, team_b: { name: "Bravo" } });
 
-beforeEach(() => { auth.value = guest(); setResolver(() => ({ data: [] })); localStorage.clear(); });
+beforeEach(() => { auth.value = guest(); Object.assign(api, { events: [], eventsError: false, matches: [], matchesError: false, home: null }); api.requestPasswordReset.mockClear(); localStorage.clear(); });
 afterEach(cleanup);
 
 describe("Events", () => {
   it("lists tournaments under a display-face heading", async () => {
-    setResolver((q) => ({ data: q.table === "events" ? [ev] : [] }));
+    api.events = [ev];
     mount(<Events />);
     expect(await screen.findByText("Inter-Faculty Cup")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Tournaments" }).className).toMatch(/font-headline/);
   });
   it("shows a real error state and recovers on retry", async () => {
-    setResolver(() => ({ data: null, error: { message: "boom" } }));
+    api.eventsError = true;
     mount(<Events />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't be loaded/i);
     expect(screen.queryByText(/boom/)).toBeNull(); // no raw error text
-    setResolver((q) => ({ data: q.table === "events" ? [ev] : [] }));
+    Object.assign(api, { eventsError: false, events: [ev] });
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(await screen.findByText("Inter-Faculty Cup")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -47,7 +57,7 @@ describe("Events", () => {
 
 describe("Matches (/live)", () => {
   it("renders each match as a score plate linking to its tournament", async () => {
-    setResolver((q) => ({ data: q.table === "matches" ? [mrow("a", "live"), mrow("b", "pending"), mrow("c", "completed")] : [] }));
+    api.matches = [mrow("a", "live"), mrow("b", "pending"), mrow("c", "completed")];
     mount(<Matches />);
     await waitFor(() => expect(screen.getAllByTestId("score-plate")).toHaveLength(3));
     for (const a of screen.getAllByRole("link").filter((l) => l.getAttribute("href")?.startsWith("/events/"))) expect(a).toHaveAttribute("href", "/events/e1");
@@ -55,11 +65,11 @@ describe("Matches (/live)", () => {
   });
   it("shows a polished empty state with no matches, polite per-section text with some, and an error state on failure", async () => {
     mount(<Matches />); expect(await screen.findByText(/no matches yet/i)).toBeInTheDocument(); cleanup();
-    setResolver((q) => ({ data: q.table === "matches" ? [mrow("a", "live")] : [] }));
+    api.matches = [mrow("a", "live")];
     mount(<Matches />);
     expect(await screen.findByText("Nothing scheduled yet.")).toBeInTheDocument();
     expect(screen.getByText("No finished matches yet.")).toBeInTheDocument(); cleanup();
-    setResolver(() => ({ data: null, error: { message: "x" } }));
+    api.matchesError = true;
     mount(<Matches />); expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 });
@@ -84,7 +94,7 @@ describe("Homepage", () => {
     mount(<Index />); await screen.findByRole("heading", { level: 1 });
     const heroLink = () => screen.queryAllByTestId("score-plate").map((p) => p.closest("a")).find((a) => a?.getAttribute("href") === "/events/e1");
     expect(heroLink()).toBeUndefined(); cleanup();
-    setResolver((q) => ({ data: q.table === "matches" && q.filters.some(([c, v]) => c === "status" && v === "live") ? [mrow("a", "live")] : q.table === "events" ? [ev] : [] }));
+    api.home = { liveMatches: [mrow("a", "live")], events: [ev] };
     mount(<Index />);
     await waitFor(() => expect(heroLink()).toBeTruthy()); // the plate's own text is the link's accessible name
     expect(heroLink()).toHaveAttribute("href", "/events/e1");
@@ -114,8 +124,7 @@ describe("About, 404 and auth", () => {
     expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "fan@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: /send/i }));
-    await waitFor(() => expect(resetPasswordForEmail).toHaveBeenCalledWith("fan@example.com", expect.objectContaining({ redirectTo: expect.stringContaining("/reset-password") })));
+    await waitFor(() => expect(api.requestPasswordReset).toHaveBeenCalledWith("fan@example.com", expect.stringContaining("/reset-password")));
     expect(await screen.findByRole("heading", { name: /check your email/i })).toBeInTheDocument();
   });
 });
-void supabase;

@@ -1,10 +1,8 @@
-import { backendFor } from "./backend";
 import * as laravel from "./events.laravel";
-import * as supabaseEvents from "./events.supabase";
 
-// Events. Implementation per module: VITE_API_BACKEND_EVENTS=laravel (default supabase).
+// Events.
 
-const impl = () => (backendFor("events") === "laravel" ? laravel : supabaseEvents);
+const impl = () => laravel;
 
 /** Events visible to the public (everything except archived), newest first. */
 export const listActiveEvents = <T = Record<string, unknown>>(): Promise<T[]> => impl().listActiveEvents<T>();

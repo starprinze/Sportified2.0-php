@@ -15,7 +15,18 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-const baseUrl = () => String((import.meta.env as Record<string, unknown>).VITE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+/**
+ * Where the API lives. Resolved at call time: `window.__SPORTIFIED__.apiUrl` (public/config.js, editable after deployment
+ * without rebuilding), then VITE_API_URL (build time), then localhost in development only.
+ */
+export function apiBaseUrl(): string {
+  const runtime = typeof window !== "undefined" ? (window as unknown as { __SPORTIFIED__?: { apiUrl?: string } }).__SPORTIFIED__?.apiUrl : undefined;
+  const env = (import.meta.env as Record<string, unknown>).VITE_API_URL;
+  const url = String(runtime || env || (import.meta.env.DEV ? "http://localhost:8000" : "")).replace(/\/+$/, "");
+  if (!url) throw new ApiError("The app is not configured with an API address. Set apiUrl in config.js.", { code: "not_configured" });
+  return url;
+}
+const baseUrl = apiBaseUrl;
 const TIMEOUT_MS = 30_000;
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 

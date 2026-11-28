@@ -4,14 +4,11 @@ import { subscribeToChanges } from "@/api/realtime";
 
 /**
  * Number of matches currently live (match status, not stream status).
- * One initial query + one realtime channel; the live set is maintained from
- * payloads, so score updates cause no extra requests and nothing is polled.
+ * One initial query, then the live set is maintained from change events
+ * (the realtime layer polls the server), so score updates cause no extra queries.
  */
 export function useLiveMatchCount(): number {
   const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
-  // supabase-js returns the SAME channel object for a repeated topic name, and
-  // adding callbacks to an already-subscribed channel throws. A unique name per
-  // hook instance makes that collision impossible.
 
   useEffect(() => {
     let cancelled = false;

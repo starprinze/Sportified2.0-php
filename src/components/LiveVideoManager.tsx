@@ -50,7 +50,7 @@ interface Props {
 /**
  * Organizer UI for attaching a YouTube video to ONE match.
  * Visibility of this component is a convenience only — writes are authorized by
- * Supabase RLS (can_manage_event), so a non-manager's save is rejected server-side.
+ * the server (organisation membership and permission), so a non-manager's save is rejected server-side.
  * Stream status is set by hand; Sportified does not detect YouTube's live state.
  */
 export function LiveVideoManager({ matchId, matchLabel, onChange }: Props) {
