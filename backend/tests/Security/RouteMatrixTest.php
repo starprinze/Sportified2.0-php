@@ -3,6 +3,7 @@
 use App\Core\Audit\AuditLog;
 use App\Core\Tenancy\Exceptions\MissingTenantContext;
 use App\Models\User;
+use App\Modules\Engagement\Models\Commentary;
 use App\Modules\Events\Models\Competition;
 use App\Modules\Events\Models\Season;
 use App\Modules\Matches\Models\GameMatch;
@@ -87,6 +88,7 @@ function payloadFor(LaravelRoute $route, array $ids): array
         })(),
         'organisation.media.ticket' => ['kind' => 'image'],
         'organisation.media.update' => ['caption' => 'Trophy lift'],
+        'organisation.commentary.store' => ['body' => 'Great save', 'event_type' => 'note', 'minute' => 12],
         'organisation.streams.save' => ['url' => 'https://youtu.be/dQw4w9WgXcQ', 'status' => 'scheduled', 'is_enabled' => false],
         'organisation.announcements.clear' => ['confirm' => true],
         'organisation.matches.phase' => ['phase' => 'halftime'],
@@ -200,9 +202,17 @@ beforeEach(function () {
 
             return $m;
         });
+        $item = $this->tenant()->runAs($org->id, function () use ($fixture) {
+            $c = new Commentary(['body' => 'Seed']);
+            $c->match_id = $fixture->id;
+            $c->event_type = 'note';
+            $c->save();
+
+            return $c;
+        });
 
         return ['org' => $org, 'ids' => [
-            'match' => $fixture->id, 'announcement' => $announcement->id, 'media' => $media->id, 'stream' => $stream->id,
+            'match' => $fixture->id, 'announcement' => $announcement->id, 'media' => $media->id, 'stream' => $stream->id, 'item' => $item->id,
             'entry' => $entry->id, 'toEntry' => $toEntry->id, 'row' => $row->id, 'team' => $entry->team_id,
             'organisation' => $org->id, 'canaryEvent' => $event->id, 'canaryMatch' => $match->id,
             'member' => $memberId, 'newMemberEmail' => $newcomer->email,

@@ -19,6 +19,8 @@ const PUBLIC_API_ROUTES = [
     'api/v1/events/{event}/predictions/count', // public count of predictions in an event
     'api/v1/events/{event}/media',            // public gallery of a visible event
     'api/v1/media/counts',                    // public counts (visible events only)
+    'api/v1/matches/{match}/commentary',      // public commentary of a visible match
+    'api/v1/matches/{match}/reactions',       // public reactions (GET and rate-limited POST)
     'api/v1/events/{event}/streams',          // enabled streams of a visible event
     'api/v1/streams',                         // enabled streams by match id (visible events only)
     'api/v1/matches',                         // public match directory (visible events only)

@@ -13,6 +13,8 @@ const ALLOW_WITHOUT_TENANCY = [
     'Core/Tenancy/TenantContext.php',            // the definition itself
     'Modules/Events/Queries/EventDirectory.php', // public directory, platform listing, ability lookup (output via PublicEventResource)
     'Modules/Media/Queries/PublicMedia.php',      // gallery items and ENABLED streams of visible events
+    'Modules/Insights/Queries/Insights.php',     // platform overview (admin-only route) and the caller's own profile history
+    'Modules/Engagement/Queries/PublicEngagement.php', // commentary and reactions of visible matches
     'Modules/Notifications/Queries/Inbox.php',   // the user's own inbox across organisations (only what they may see)
     'Modules/Matches/Queries/PublicMatches.php', // public matches of visible events (output via PublicMatchResource)
     'Modules/Teams/Queries/PublicTeams.php',     // public teams/rosters of one visible event (output via PublicEntryResource)
