@@ -5,7 +5,7 @@
 ## Option A - deploy the prebuilt ZIP
 1. Unzip `SPORTIFIED-2.0-NETLIFY-DIST.zip`.
 2. Edit `config.js`: set `apiUrl` to your API origin.
-3. Netlify > Add new site > Deploy manually, drag the folder. (The ZIP includes `_redirects` and `netlify.toml` behaviour via `_redirects`; headers need `netlify.toml`, so prefer Option B for headers.)
+3. Netlify > Add new site > Deploy manually, drag the folder. The ZIP includes `_redirects` (SPA fallback) and `_headers` (security and cache headers), so it behaves like the Git deploy.
 
 ## Option B - Git deploy (recommended)
 1. Push the source to your repository; connect it in Netlify. Settings come from `netlify.toml`.

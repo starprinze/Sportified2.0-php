@@ -35,3 +35,4 @@ Commit Stage 2 (backend `app/Modules/Auth`, tests, config, frontend `src/api/aut
 - Stage 10 (media, Cloudinary signed uploads, stream records): done; live Cloudinary not verified; YouTube status manual. See docs/phase2-stage10-status.md
 - Stage 11 (CSV/PDF exports): done; Excel/DOCX and AI recap removed from the UI. See docs/phase2-stage11-status.md
 - Stage 12 (Supabase removal, engagement, insights, polling realtime): done. See docs/phase2-stage12-status.md
+- Phase 3 hardening, docs, packaging: done. See FINAL_QA_REPORT.md and FINAL_HANDOVER.md
