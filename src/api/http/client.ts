@@ -22,6 +22,8 @@ export interface RequestOptions {
 export function apiBaseUrl(): string {
   const runtime = typeof window !== "undefined" ? (window as unknown as { __SPORTIFIED__?: { apiUrl?: string } }).__SPORTIFIED__?.apiUrl : undefined;
   const env = (import.meta.env as Record<string, unknown>).VITE_API_URL;
+  // "same-origin": the host proxies /api and /sanctum to the API (Netlify rewrites), so cookies stay first-party.
+  if (runtime === "same-origin" && typeof window !== "undefined") return window.location.origin;
   const url = String(runtime || env || (import.meta.env.DEV ? "http://localhost:8000" : "")).replace(/\/+$/, "");
   if (!url) throw new ApiError("The app is not configured with an API address. Set apiUrl in config.js.", { code: "not_configured" });
   return url;

@@ -118,6 +118,12 @@ describe("apiBaseUrl", () => {
     expect(apiBaseUrl()).toBe("https://runtime.example");
     delete (window as unknown as { __SPORTIFIED__?: unknown }).__SPORTIFIED__;
   });
+  it("supports same-origin mode for hosts that proxy the API", async () => {
+    const { apiBaseUrl } = await import("@/api/http/client");
+    (window as unknown as { __SPORTIFIED__?: unknown }).__SPORTIFIED__ = { apiUrl: "same-origin" };
+    expect(apiBaseUrl()).toBe(window.location.origin);
+    delete (window as unknown as { __SPORTIFIED__?: unknown }).__SPORTIFIED__;
+  });
   it("refuses to guess an address in production", async () => {
     const { apiBaseUrl } = await import("@/api/http/client");
     vi.stubEnv("VITE_API_URL", "");
