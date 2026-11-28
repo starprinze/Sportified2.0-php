@@ -2,6 +2,7 @@
 
 use App\Core\Http\ApiExceptionRenderer;
 use App\Core\Http\AssignRequestId;
+use App\Core\Http\SecurityHeaders;
 use App\Core\Tenancy\Http\ResolveOrganisation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA (cookie + CSRF) authentication for the React app.
         $middleware->statefulApi();
-        $middleware->api(prepend: [AssignRequestId::class]);
+        $middleware->api(prepend: [AssignRequestId::class, SecurityHeaders::class]);
 
         // `tenant` turns the {organisation} route segment into a verified tenant context. It MUST run before route-model
         // binding so that bound models are looked up inside the tenant scope.

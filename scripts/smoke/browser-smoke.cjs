@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage();
+  const errs = []; const bad = [];
+  p.on('console', m => { if (m.type()==='error') errs.push(m.text().slice(0,160)); });
+  p.on('pageerror', e => errs.push('PAGEERROR '+e.message.slice(0,160)));
+  p.on('response', r => { if (r.status()>=400 && !r.url().includes('/me/')) bad.push(r.status()+' '+r.url()); });
+  const res = {};
+  await p.goto('http://localhost:8080/', {waitUntil:'networkidle'}); res.homeTitle = await p.title();
+  await p.goto('http://localhost:8080/events', {waitUntil:'networkidle'}); res.eventsShowsSeed = await p.getByText('Smoke Cup').first().isVisible().catch(()=>false);
+  await p.goto('http://localhost:8080/login', {waitUntil:'networkidle'});
+  await p.getByLabel(/email/i).fill('admin@smoke.test'); await p.getByLabel(/password/i).first().fill('Smoke-Pass-123!');
+  await p.getByRole('button',{name:/sign in|log in/i}).first().click();
+  await p.waitForTimeout(2500); res.afterLoginUrl = p.url();
+  await p.goto('http://localhost:8080/super-admin', {waitUntil:'networkidle'}); await p.waitForTimeout(1000);
+  res.adminUrl = p.url(); res.adminText = (await p.locator('body').innerText()).slice(0,120).replace(/\n/g,' | ');
+  await p.screenshot({path:'/tmp/claude-0/smoke/admin.png'});
+  console.log(JSON.stringify({res, errs:[...new Set(errs)].slice(0,8), bad:[...new Set(bad)].slice(0,8)},null,1));
+  await b.close();
+})();

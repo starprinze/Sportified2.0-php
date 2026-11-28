@@ -1,6 +1,6 @@
 # Data-access layer (`src/api`)
 
-**Rule:** screens, hooks and components never import the Supabase client. They call functions in `src/api`.
+**Rule:** screens, hooks and components never import the the previous backend client. They call functions in `src/api`.
 Phase 2 swaps the implementation of those functions for the Laravel REST API. The function signatures stay, so screens do not change.
 
 ## What lives here
@@ -15,14 +15,14 @@ Phase 2 swaps the implementation of those functions for the Laravel REST API. Th
 
 ## Conventions
 
-- One function per user-visible operation, returning plain typed data (no query builders, no Supabase types).
+- One function per user-visible operation, returning plain typed data (no query builders, no the previous backend types).
 - Throw `ApiError`; never return `{ data, error }` pairs.
 - No authorisation decisions in the UI: the backend decides (RLS now, Laravel policies in Phase 2). `access.ts` only drives what is shown.
 - Every function gets a test in `src/api/*.test.ts`.
 
 ## Enforcement
 
-ESLint (`no-restricted-imports`) fails any file outside `src/api` (and tests) that imports the Supabase client.
+ESLint (`no-restricted-imports`) fails any file outside `src/api` (and tests) that imports the the previous backend client.
 **The migration is complete: no screen, hook, component or library imports the backend client directly.**
 Compatibility shims at `src/lib/{bracket,groups,players,liveStreams}.ts` re-export the engines that now live in `src/api`.
 

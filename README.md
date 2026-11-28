@@ -1,34 +1,34 @@
-# Sportified
+# SPORTIFIED 2.0
 
-Multi-sport tournament management for schools, universities, clubs, communities, independent organisers and professional organisations. Organisations run their own competitions, teams, players, fixtures and results; followers watch live scores, brackets and standings, make predictions and climb leaderboards.
+Multi-organisation, multi-sport tournament management. Organisations run their own events, teams, fixtures and results; the public follows live scores, brackets and standings, makes predictions (no betting) and climbs **per-event** leaderboards.
 
-Design direction: **Midnight Precision** (Royal Violet × Titanium Silver).
+Design: **Midnight Precision** (Royal Violet, Titanium Silver; light, dark and system themes).
 
-## Status
-
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Frontend foundation: redesign, public pages, Organizer and Super Admin dashboards, data-access layer | In progress |
-| 2 | Replace Supabase with a Laravel + MySQL backend (Sanctum, Spatie Permission, multi-tenancy, REST API) | Not started |
-| 3 | Realtime scores, YouTube Live backend, notifications, statistics, hardening, launch | Not started |
-
-YouTube Live: the embed-only frontend is built; its backend is pending Phase 2.
-The original Supabase project is no longer accessible, so its data is treated as unrecovered.
-
-## Stack (frontend)
-
-React 18, Vite, TypeScript, Tailwind CSS, shadcn/ui, React Router, TanStack Query. Backend today: Supabase (being replaced).
+| Part | Stack |
+|---|---|
+| Frontend (`/`) | React 18, Vite, TypeScript, Tailwind, shadcn/ui, TanStack Query |
+| Backend (`backend/`) | Laravel 13, PHP 8.3, MySQL 8, Sanctum (SPA cookies), Spatie Permission (teams = organisations), Pest |
+| Media | Cloudinary (server-signed direct uploads) |
+| Video | YouTube Live embeds; stream status is set manually by organisers |
+| Hosting | Netlify (frontend), any PHP 8.3 host (API), Cloudflare in front |
 
 ## Run locally
-
 ```bash
-cp .env.example .env   # fill in values; never commit .env
-npm ci
-npm run dev            # http://localhost:8080
-npm test               # unit and component tests
-npm run build
+# API
+cd backend && cp .env.example .env && composer install && php artisan key:generate
+php artisan migrate && php artisan serve          # http://localhost:8000
+# Frontend
+cd .. && cp .env.example .env && npm ci && npm run dev   # http://localhost:8080
 ```
 
-## Data access
+## Tests
+```bash
+npm test && npx tsc --noEmit -p tsconfig.app.json && npm run lint && npm run build
+cd backend && php artisan test && vendor/bin/pint --test     # needs MySQL, see backend/phpunit.xml
+```
 
-UI code must not call Supabase directly. Go through `src/api/*`; see `docs/data-access-layer.md`.
+## Documents
+`DEPLOYMENT_GUIDE.md` · `NETLIFY_DEPLOYMENT.md` · `BACKEND_DEPLOYMENT.md` · `ENVIRONMENT_VARIABLES.md` · `FINAL_QA_REPORT.md` · `FINAL_HANDOVER.md` · `docs/manual-verification-checklist.md` · `PROJECT_PROGRESS.md` · `docs/phase2-stage*-status.md` (per-stage notes) · `docs/history/` (earlier planning)
+
+## Not implemented (do not rely on these)
+Double elimination, Swiss and group-stage formats; walkovers, reopening a finished match, swapping teams; Excel/Word exports; AI match recap; YouTube API automation; push notifications and scheduled reminders; platform-wide announcements; global leaderboard (by design); team-logo upload.

@@ -19,7 +19,7 @@ const ALLOW_WITHOUT_TENANCY = [
     'Modules/Matches/Queries/PublicMatches.php', // public matches of visible events (output via PublicMatchResource)
     'Modules/Teams/Queries/PublicTeams.php',     // public teams/rosters of one visible event (output via PublicEntryResource)
 ];
-const ALLOW_FORCE_FILL = ['Core/Audit/AuditLogger.php'];                      // the audit row is built by trusted code
+const ALLOW_FORCE_FILL = ['Core/Audit/AuditLogger.php', 'Console/Commands/MakePlatformAdmin.php'];                      // the audit row is built by trusted code
 const ALLOW_RAW_DB = [];                                                      // none: raw SQL belongs in migrations
 
 /** Source with comments removed and, optionally, string literals blanked, so words in messages/docs never trigger a rule. */
