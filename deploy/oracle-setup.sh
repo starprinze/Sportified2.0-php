@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # SPORTIFIED API on a fresh Ubuntu 24.04 server (Oracle Always Free works). Run as a normal user with sudo:
-#   bash oracle-setup.sh api-name.duckdns.org https://YOUR-SITE.netlify.app https://github.com/starprinze/sportified2.0-php
+#   bash oracle-setup.sh mysportified.duckdns.org https://github.com/starprinze/sportified2.0-php
+# One server serves BOTH the website and the API on the same address, so login cookies just work.
 # Not tested end to end by the author: read it first, and send me any error text.
 set -euo pipefail
-API_HOST="${1:?API host name, e.g. mysportified.duckdns.org}"
-SITE_URL="${2:?Netlify site URL, e.g. https://mysportified.netlify.app}"
-REPO="${3:?git repo URL}"
-SITE_HOST="${SITE_URL#https://}"
+API_HOST="${1:?Host name of this server, e.g. mysportified.duckdns.org}"
+REPO="${2:?git repo URL}"
+SITE_URL="https://${API_HOST}"
+SITE_HOST="${API_HOST}"
 APP_DIR=/var/www/sportified
 
 sudo apt-get update
 sudo apt-get install -y software-properties-common curl unzip git supervisor mysql-server \
   php8.3-cli php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-bcmath php8.3-gd
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
 curl -sS https://getcomposer.org/installer | sudo php -- --install-dir=/usr/local/bin --filename=composer
 sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -41,6 +43,12 @@ php artisan migrate --force
 sudo chown -R www-data:www-data storage bootstrap/cache && sudo chmod -R ug+rwX storage bootstrap/cache
 php artisan config:cache && php artisan route:cache && php artisan event:cache
 
+# Website: built on this server, API address = same origin.
+cd "$APP_DIR"
+npm ci
+env -u VITE_API_URL npm run build
+sed -i 's#apiUrl: ""#apiUrl: "same-origin"#' dist/config.js
+
 sudo tee /etc/supervisor/conf.d/sportified-worker.conf >/dev/null <<CONF
 [program:sportified-worker]
 command=php ${APP_DIR}/backend/artisan queue:work --tries=3 --max-time=3600
@@ -53,14 +61,30 @@ sudo supervisorctl reread && sudo supervisorctl update
 
 sudo tee /etc/caddy/Caddyfile >/dev/null <<CONF
 ${API_HOST} {
-    root * ${APP_DIR}/backend/public
     encode gzip
-    php_fastcgi unix//run/php/php8.3-fpm.sock
-    file_server
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+    @api path /api/* /sanctum/* /up
+    handle @api {
+        root * ${APP_DIR}/backend/public
+        php_fastcgi unix//run/php/php8.3-fpm.sock
+    }
+    handle {
+        root * ${APP_DIR}/dist
+        @config path /config.js
+        header @config Cache-Control no-store
+        try_files {path} /index.html
+        file_server
+    }
 }
 CONF
+sudo chmod -R o+rX "$APP_DIR/dist"
 sudo systemctl reload caddy
 # Oracle also blocks ports at the instance firewall: open 80 and 443 in the cloud console AND here.
 sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT; sudo iptables -I INPUT -p tcp --dport 443 -j ACCEPT
-echo "Done. Test: curl https://${API_HOST}/api/v1/health"
+echo "Done. Open https://${API_HOST}  and test: curl https://${API_HOST}/api/v1/health"
 echo "Create admin: cd ${APP_DIR}/backend && php artisan sportified:make-admin you@example.com"

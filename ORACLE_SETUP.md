@@ -1,48 +1,34 @@
-# Free API server on Oracle Cloud (step by step)
+# One server for the website AND the API (Oracle Always Free, or any Ubuntu 24.04 VPS)
 
-Layout: the website lives on Netlify; the API lives on an Oracle server. Netlify forwards `/api/*` and `/sanctum/*` to the server, so the browser sees ONE address and login cookies work without owning a domain.
+One machine serves the website and the API on the same address, so login cookies work and no Netlify is needed. The same steps work on a paid VPS (Hetzner, DigitalOcean, Contabo): skip step 1's Oracle details and just create an Ubuntu 24.04 server with at least 2 GB RAM.
 
-## 1. Oracle account and server
-1. Sign up at cloud.oracle.com (Always Free; a card is used for verification). Choose a home region carefully: it cannot be changed.
-2. Create a compute instance: image **Ubuntu 24.04**, shape **VM.Standard.A1.Flex** (Ampere, 2 OCPU / 12 GB is within the free allowance) or the AMD micro shape if A1 is out of capacity. Download the SSH key it offers.
-3. In the instance's network settings, open **ingress ports 80 and 443** (Security List) from 0.0.0.0/0.
-4. Note the public IP address.
+## 1. Create the server
+1. Oracle: sign up at cloud.oracle.com (Always Free; a card is used for verification; the home region cannot be changed).
+2. Create a compute instance: **Ubuntu 24.04**, shape **VM.Standard.A1.Flex** (2 OCPU / 12 GB is within the free allowance), or the AMD micro shape if A1 is out of capacity (micro has 1 GB RAM: the build may need `sudo fallocate -l 2G /swapfile` swap first). Download the SSH key.
+3. In the instance's network Security List, add **ingress rules for TCP ports 80 and 443** from 0.0.0.0/0.
+4. Note the public IP.
 
-## 2. A free name for the server
-Sign in at duckdns.org, create a name such as `mysportified`, and point it at the public IP. The API address becomes `mysportified.duckdns.org`.
+## 2. A free name
+At duckdns.org create a name such as `mysportified` and point it at the public IP. Your address: `https://mysportified.duckdns.org`.
 
-## 3. Netlify site address
-Decide the site name (e.g. `mysportified`), giving `https://mysportified.netlify.app`. (I create the site; tell me the name you want.)
-
-## 4. Run the installer
+## 3. Install everything (about 10-15 minutes)
 ```bash
 ssh -i <your-key> ubuntu@<PUBLIC-IP>
 curl -O https://raw.githubusercontent.com/starprinze/sportified2.0-php/main/deploy/oracle-setup.sh
-bash oracle-setup.sh mysportified.duckdns.org https://mysportified.netlify.app https://github.com/starprinze/sportified2.0-php
+bash oracle-setup.sh mysportified.duckdns.org https://github.com/starprinze/sportified2.0-php
 ```
-It installs PHP 8.3, MySQL, Caddy (automatic HTTPS), the queue worker, and the API. Takes about 10 minutes. If the repo is private, clone it yourself first. Check it: `curl https://mysportified.duckdns.org/api/v1/health` should print `{"status":"ok"}`. Send me any error text.
+It installs PHP 8.3, MySQL, Node 22, Caddy (automatic HTTPS), the email worker, the API and the website. Check: open `https://mysportified.duckdns.org` and `https://mysportified.duckdns.org/api/v1/health`. Send me any error text.
 
-## 5. Connect the website
-Send me the two addresses. I will add to `netlify.toml`, above the SPA rule:
-```toml
-[[redirects]]
-  from = "/api/*"
-  to = "https://mysportified.duckdns.org/api/:splat"
-  status = 200
-  force = true
-[[redirects]]
-  from = "/sanctum/*"
-  to = "https://mysportified.duckdns.org/sanctum/:splat"
-  status = 200
-  force = true
-```
-and set `apiUrl: "same-origin"` in `config.js`, then deploy.
+## 4. First admin
+Register on the site, then on the server:
+`cd /var/www/sportified/backend && php artisan sportified:make-admin you@example.com`
 
-## 6. First admin, mail, images
-- Register on the site, then on the server: `cd /var/www/sportified/backend && php artisan sportified:make-admin you@example.com`.
-- Email: set `MAIL_*` in `backend/.env` (a free SMTP such as Brevo works), then `php artisan config:cache && sudo supervisorctl restart sportified-worker:*`.
-- Images: set `CLOUDINARY_*` the same way.
+## 5. Email and images (later)
+Edit `/var/www/sportified/backend/.env`: set `MAIL_*` (a free SMTP like Brevo, port 587; Oracle blocks port 25) and `CLOUDINARY_*`. Then `php artisan config:cache && sudo supervisorctl restart sportified-worker:*`.
+
+## 6. Updating
+`bash /var/www/sportified/deploy/update.sh`
 
 ## Notes
-- Oracle can reclaim idle Always Free instances; keep backups of the database (`mysqldump sportified > backup.sql`).
-- Mail on port 25 is blocked by Oracle; use an SMTP service on 587.
+- Back up the database now and then: `mysqldump sportified > backup.sql`.
+- Oracle can reclaim idle Always Free instances; log in occasionally and keep backups elsewhere.
